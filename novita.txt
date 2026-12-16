@@ -1,2 +1,3 @@
-Versione 2026.12.16.2
-- Correzione per Mac con processore Intel (chiusura durante il download dei modelli)
+Versione 2026.12.16.3
+- Selezione multipla: spunta piu brani e aggiungili insieme a una scaletta
+- Nelle scalette: togli piu brani insieme
