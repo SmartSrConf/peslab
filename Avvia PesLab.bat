@@ -11,6 +11,7 @@ if not exist "%VENV%\Scripts\python.exe" (
 set "PATH=%USERPROFILE%\.local\bin;%PATH%"
 set PYTHONUTF8=1
 rem yt-dlp va tenuto aggiornato: YouTube cambia spesso
+echo PesLab: controllo aggiornamenti di yt-dlp...
 uv pip install --python "%VENV%\Scripts\python.exe" -q -U yt-dlp >nul 2>nul
 "%VENV%\Scripts\python.exe" server.py
 pause

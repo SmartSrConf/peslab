@@ -1,6 +1,4 @@
-Versione 2026.12.16.4
-- Autore dei brani: preso dai dati del file MP3, da YouTube o dal nome "Autore - Titolo"
-- I brani gia in archivio ricevono l autore in automatico
-- Pulsante matita per correggere titolo e autore
-- Titoli ripuliti da scritte come [ezmp3.cc] o (Official Video)
-- La ricerca trova anche per autore
+Versione 2026.12.16.5
+- Autore dei brani (dai dati MP3, da YouTube o dal nome) e matita per correggerlo
+- Selezione multipla per le scalette
+- Avvio su Mac piu chiaro: non resta piu bloccato in silenzio
