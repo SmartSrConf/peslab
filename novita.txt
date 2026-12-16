@@ -1,4 +1,2 @@
-Versione 2026.12.16.8
-- Il tasto Service aggiorna anche mentre un brano e in lavorazione (il brano riparte dopo il riavvio)
-- Mac: le scalette aspettano iCloud e non vengono mai sovrascritte
-- Tasto Service visibile anche mentre suoni un brano
+Versione 2026.12.16.9
+- Colonna Artista nell elenco dei brani
