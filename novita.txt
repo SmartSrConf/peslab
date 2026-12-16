@@ -1,4 +1,4 @@
-Versione 2026.12.16.5
-- Autore dei brani (dai dati MP3, da YouTube o dal nome) e matita per correggerlo
+Versione 2026.12.16.6
+- Mac: PesLab parte subito anche se l archivio iCloud non e ancora scaricato; i brani compaiono man mano
+- Autore dei brani e matita per correggerlo
 - Selezione multipla per le scalette
-- Avvio su Mac piu chiaro: non resta piu bloccato in silenzio

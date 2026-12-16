@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.16.5"
+VERSION = "2026.12.16.6"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -100,7 +100,32 @@ def song_dir(sid):
     return os.path.join(LIB, sid)
 
 
+SF_DATALESS = 0x40000000   # macOS: file presente solo in iCloud, non ancora scaricato
+_asked = set()
+
+
+def dataless(path):
+    try:
+        return bool(getattr(os.stat(path), "st_flags", 0) & SF_DATALESS)
+    except OSError:
+        return False
+
+
+def ask_download(path):
+    """Chiede a iCloud (Mac) di scaricare il file/cartella, senza aspettare."""
+    if sys.platform != "darwin" or path in _asked:
+        return
+    _asked.add(path)
+    try:
+        subprocess.Popen(["brctl", "download", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
+
+
 def read_json(path, default=None):
+    if dataless(path):     # leggerlo bloccherebbe PesLab finché iCloud non lo scarica
+        ask_download(os.path.dirname(path))
+        return default
     try:
         with open(path, encoding="utf-8") as f:
             return json.load(f)
@@ -123,6 +148,8 @@ def repair_conflicts(d):
     for base in ("info", "analysis", "lyrics", "markers", "scalette"):
         cands = [n for n in names if re.fullmatch(re.escape(base) + r"( \d+)?\.json", n)]
         if not cands or cands == [base + ".json"]:
+            continue
+        if any(dataless(os.path.join(d, n)) for n in cands):
             continue
         good = []
         for n in cands:
@@ -185,6 +212,8 @@ def split_artist(title, artist=""):
 
 
 def probe_tags(path):
+    if dataless(path):
+        ask_download(path); return "", ""
     try:
         r = subprocess.run([ffmpeg(), "-hide_banner", "-i", path], capture_output=True, text=True, errors="ignore", timeout=60)
         tags = {}
@@ -720,8 +749,14 @@ def main():
             except Exception as e: log("Import:", e)
             time.sleep(10)
     threading.Thread(target=watcher, daemon=True).start()
-    resume_pending()
-    threading.Thread(target=backfill_artists, daemon=True).start()
+    def startup_jobs():
+        if sys.platform == "darwin":
+            ask_download(LIB)            # scarica l'intero archivio da iCloud in sottofondo
+        try: resume_pending()
+        except Exception as e: log("Ripresa lavori:", e)
+        try: backfill_artists()
+        except Exception as e: log("Autori:", e)
+    threading.Thread(target=startup_jobs, daemon=True).start()
     port = int(CFG.get("porta", 8777))
     srv = None
     for _ in range(20):   # dopo un riavvio la porta può restare occupata qualche istante
