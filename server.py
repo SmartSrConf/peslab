@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.16.6"
+VERSION = "2026.12.16.7"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -584,7 +584,11 @@ class H(BaseHTTPRequestHandler):
                                        "dispositivo": device(), "in_coda": Q.qsize()})
             if p == ["api", "scalette"]:
                 repair_conflicts(LIB)
-                return self.send(200, read_json(os.path.join(LIB, "scalette.json"), {"scalette": []}))
+                sp = os.path.join(LIB, "scalette.json")
+                if dataless(sp):
+                    ask_download(sp)
+                    return self.send(200, {"scalette": [], "in_attesa": True})
+                return self.send(200, read_json(sp, {"scalette": []}))
             if p == ["api", "brani"]:
                 return self.send(200, list_songs())
             if len(p) == 3 and p[:2] == ["api", "brano"]:
@@ -675,6 +679,8 @@ class H(BaseHTTPRequestHandler):
             if p == ["api", "scalette"]:
                 data = json.loads(self.body())
                 if not isinstance(data.get("scalette"), list): return self.send(400, {"errore": "formato non valido"})
+                if dataless(os.path.join(LIB, "scalette.json")):
+                    return self.send(409, {"errore": "Le scalette stanno ancora arrivando da iCloud: riprova tra poco."})
                 write_json(os.path.join(LIB, "scalette.json"), data)
                 return self.send(200, {"ok": True})
             if len(p) == 4 and p[:2] == ["api", "brano"] and p[3] in files:

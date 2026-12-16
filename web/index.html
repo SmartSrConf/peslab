@@ -1449,8 +1449,11 @@ $('#lyrAI').onclick = async () => {
 // ---------- scalette (setlist) ----------
 let libTab = 'b', pls = { scalette: [] }, curPl = null, plIdx = -1, plTimer = null;
 const plCur = () => pls.scalette.find(x => x.id === curPl) || null;
-async function loadPls() { try { pls = await (await fetch('api/scalette', { cache: 'no-store' })).json(); } catch (e) {} if (!pls.scalette) pls.scalette = []; if (!plCur() && pls.scalette[0]) curPl = pls.scalette[0].id; renderPlSel(); }
-function savePls() { clearTimeout(plTimer); plTimer = setTimeout(() => { plTimer = null; fetch('api/scalette', { method: 'PUT', body: JSON.stringify(pls) }).catch(() => {}); }, 300); }
+let plsWait = false;
+async function loadPls() { try { pls = await (await fetch('api/scalette', { cache: 'no-store' })).json(); } catch (e) {} if (!pls.scalette) pls.scalette = [];
+  plsWait = !!pls.in_attesa; delete pls.in_attesa;
+  if (plsWait) setTimeout(() => loadPls().then(() => { renderSide(); if (!$('#listView').hidden) renderList(); }), 5000); if (!plCur() && pls.scalette[0]) curPl = pls.scalette[0].id; renderPlSel(); }
+function savePls() { if (plsWait) { status('Le scalette stanno ancora arrivando da iCloud: aspetta qualche istante e riprova.', null); loadPls(); return; } clearTimeout(plTimer); plTimer = setTimeout(() => { plTimer = null; fetch('api/scalette', { method: 'PUT', body: JSON.stringify(pls) }).catch(() => {}); }, 300); }
 function renderPlSel() { $('#plSel').innerHTML = pls.scalette.map(x => `<option value="${esc(x.id)}"${x.id === curPl ? ' selected' : ''}>${esc(x.nome)} (${x.brani.length})</option>`).join('') || '<option value="">Nessuna scaletta</option>'; }
 function renderPl() {
   const el = $('#libList'), pl = plCur();
@@ -1547,12 +1550,14 @@ function renderSide() {
   if (inPlayer) {
     const ids = queue(), pl = curList && pls.scalette.find(x => x.id === curList);
     h += `<button class="si" id="sideBack"><b>← ${esc(pl ? pl.nome : 'Tutti i brani')}</b><small>${ids.length} brani</small></button>`;
+    h += `<span style="display:none"></span>`;
     h += ids.map((id, i) => { const x = lib.find(y => y.id === id); const [t, c] = stLabel(x); return `<button class="si${i === qIdx && song && song.sid === id ? ' on' : ''}" data-q="${i}"><span style="display:grid;min-width:0"><b>${esc(x ? x.title : '(eliminato)')}</b><small>${esc(x && x.artist || '')}</small></span><span class="st ${c}">${t}</span></button>`; }).join('');
   } else {
     h += `<div class="sh">ARCHIVIO</div><button class="si${curList === '' ? ' on' : ''}" data-l=""><b>Tutti i brani</b><small>${lib.length}</small></button>`;
-    h += `<div class="sh">SCALETTE</div>` + pls.scalette.map(x => `<button class="si${curList === x.id ? ' on' : ''}" data-l="${esc(x.id)}"><b>${esc(x.nome)}</b><small>${x.brani.length}</small></button>`).join('');
+    h += `<div class="sh">SCALETTE</div>` + (plsWait ? '<div class="muted small" style="padding:0 10px">Le scalette stanno arrivando da iCloud…</div>' : '') + pls.scalette.map(x => `<button class="si${curList === x.id ? ' on' : ''}" data-l="${esc(x.id)}"><b>${esc(x.nome)}</b><small>${x.brani.length}</small></button>`).join('');
     h += `<div class="new"><input id="sideNew" placeholder="Nuova scaletta" aria-label="Nome nuova scaletta"><button id="sideNewGo" aria-label="Crea scaletta">+</button></div><span style="flex:1"></span><button class="si" id="svcBtn"><b>⚙ Service</b><small>${esc(srv.versione || '')}${svcNew ? ' · <span style="color:var(--acc)">aggiornamento!</span>' : ''}</small></button>`;
   }
+  if (inPlayer) h += `<span style="flex:1"></span><button class="si" id="svcBtn"><b>⚙ Service</b><small>${esc(srv.versione || '')}${svcNew ? ' · <span style="color:var(--acc)">aggiornamento!</span>' : ''}</small></button>`;
   el.innerHTML = h;
 }
 $('#side').addEventListener('click', e => {

@@ -1,4 +1,3 @@
-Versione 2026.12.16.6
-- Mac: PesLab parte subito anche se l archivio iCloud non e ancora scaricato; i brani compaiono man mano
-- Autore dei brani e matita per correggerlo
-- Selezione multipla per le scalette
+Versione 2026.12.16.7
+- Mac: le scalette aspettano di arrivare da iCloud invece di sembrare vuote (e non vengono mai sovrascritte)
+- Tasto Service visibile anche mentre suoni un brano
