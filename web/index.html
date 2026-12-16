@@ -1575,7 +1575,7 @@ async function svcOpen() {
   const j = await svcCheck();
   let h = `<div>Versione installata: <b>${esc(j.attuale || srv.versione || '?')}</b></div>`;
   if (j.errore) h += `<div class="muted small">${esc(j.errore)}</div>`;
-  else if (j.nuova) h += `<div>Disponibile: <b style="color:var(--acc)">${esc(j.disponibile)}</b></div>${j.novita ? `<pre style="white-space:pre-wrap;font:14px Inter;margin:0;color:var(--mute)">${esc(j.novita)}</pre>` : ''}<button id="svcGo" class="on" style="min-height:48px">Aggiorna ora</button><div class="muted small">PesLab si riavvia da solo; i brani dell’archivio non vengono toccati.</div>`;
+  else if (j.nuova) h += `<div>Disponibile: <b style="color:var(--acc)">${esc(j.disponibile)}</b></div>${j.novita ? `<pre style="white-space:pre-wrap;font:14px Inter;margin:0;color:var(--mute)">${esc(j.novita)}</pre>` : ''}<button id="svcGo" class="on" style="min-height:48px">Aggiorna ora</button><div class="muted small">PesLab si riavvia da solo; i brani dell’archivio non vengono toccati. Se un brano è in lavorazione, riparte da capo dopo il riavvio.</div>`;
   else h += `<div class="muted">PesLab è aggiornato.</div>`;
   $('#mdBody').innerHTML = h;
   $('#mdBody').onclick = async e => {

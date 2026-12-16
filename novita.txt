@@ -1,3 +1,4 @@
-Versione 2026.12.16.7
-- Mac: le scalette aspettano di arrivare da iCloud invece di sembrare vuote (e non vengono mai sovrascritte)
+Versione 2026.12.16.8
+- Il tasto Service aggiorna anche mentre un brano e in lavorazione (il brano riparte dopo il riavvio)
+- Mac: le scalette aspettano iCloud e non vengono mai sovrascritte
 - Tasto Service visibile anche mentre suoni un brano

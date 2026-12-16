@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.16.7"
+VERSION = "2026.12.16.8"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -644,8 +644,7 @@ class H(BaseHTTPRequestHandler):
                 except Exception as e:
                     return self.send(200, {"attuale": VERSION, "errore": "Non riesco a controllare gli aggiornamenti: " + str(e)[:200]})
             if p == ["api", "service", "aggiorna"]:
-                if JOBS:
-                    return self.send(409, {"errore": "Aspetta che finiscano i brani in lavorazione, poi riprova."})
+                # i brani in lavorazione ripartono da soli dopo il riavvio (resume_pending)
                 try:
                     n = do_update()
                 except Exception as e:
