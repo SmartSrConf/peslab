@@ -60,12 +60,15 @@ body{padding-bottom:128px}
 .lvh h2{font-size:clamp(28px,4vw,44px)}.lvh .sp{flex:1}
 .lvh input{border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:42px;padding:0 12px;font-size:16px;min-width:14em}
 .tb{display:grid;gap:2px}
-.tr{display:grid;grid-template-columns:1.6rem 2.2rem minmax(0,1fr) 10rem 10rem 8rem 3.5rem 4.5rem 3.5rem 11rem;gap:12px;align-items:center;padding:8px 10px;border-radius:10px;cursor:pointer}
+.tr{display:grid;grid-template-columns:var(--cols,1.6rem 2.2rem minmax(0,1fr) 10rem 10rem 8rem 3.5rem 4.5rem 3.5rem 11rem);gap:12px;align-items:center;padding:8px 10px;border-radius:10px;cursor:pointer}
 .tr:hover{background:var(--panel)}.tr.cur{background:var(--panel);box-shadow:inset 3px 0 0 var(--acc)}
 .tr.hd{cursor:default;color:var(--mute);font-size:13px;border-bottom:1px solid var(--line);border-radius:0}.tr.hd:hover{background:none}
 .tr .n{color:var(--mute);font-variant-numeric:tabular-nums}.tr b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tr .m{color:var(--mute);font-size:14px;font-variant-numeric:tabular-nums}.tr .ok{color:var(--other)}.tr .err{color:var(--acc)}
-.tr .act{display:flex;gap:4px;justify-content:flex-end}.tr input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc);cursor:pointer}
+.tr .act{display:flex;gap:4px;justify-content:flex-end}
+#lvTable{overflow-x:auto}#lvTable .tr{min-width:max-content}
+.tr.hd>span{position:relative}.rz{position:absolute;top:-6px;bottom:-6px;right:-8px;width:12px;cursor:col-resize;z-index:1;touch-action:none}
+.rz::after{content:"";position:absolute;left:5px;top:20%;bottom:20%;width:2px;border-radius:2px;background:var(--line)}.rz:hover::after,.rz.on::after{background:var(--acc)}.tr input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc);cursor:pointer}
 #selBar{position:sticky;top:0;z-index:2;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:color-mix(in srgb,var(--acc) 18%,var(--panel));border:1px solid var(--acc);border-radius:12px;padding:8px 12px}#selBar[hidden]{display:none}.tr .act button{min-height:34px;font-size:13px;padding:0 9px}
 @media(max-width:1200px){.tr{grid-template-columns:1.6rem 2.2rem minmax(0,1fr) 9rem 9rem 8rem 11rem}.tr .m:not(.ar):not(.sc):not(.stt2){display:none}.tr.hd span.m{display:none}}
 @media(max-width:900px){.tr{grid-template-columns:1.6rem 2rem minmax(0,1fr) 11rem}.tr .ar,.tr .sc{display:none}.tr .m,.tr .stt2{display:none}}
@@ -1605,7 +1608,7 @@ function renderList() {
   for (const p of pls.scalette) for (const b of p.brani) { const a = inPl.get(b.id) || []; if (!a.includes(p.nome)) a.push(p.nome); inPl.set(b.id, a); }
   const vis = rows.filter(r => !q || (r.x && ((r.x.title || '') + ' ' + (r.x.artist || '')).toLowerCase().includes(q)));
   const allOn = vis.length && vis.every(r => sel.has(pl ? 'i' + r.i : r.x && r.x.id));
-  let h = `<div class="tr hd"><input type="checkbox" id="selAll" aria-label="Seleziona tutti"${allOn ? ' checked' : ''}><span>#</span><span>Titolo</span><span class="ar">Artista</span><span class="sc">Scalette</span><span class="stt2">Stato</span><span class="m">BPM</span><span class="m">Tonalità</span><span class="m">Durata</span><span></span></div>`;
+  let h = `<div class="tr hd"><input type="checkbox" id="selAll" aria-label="Seleziona tutti"${allOn ? ' checked' : ''}><span>#</span><span>Titolo<i class="rz" data-c="2" title="Trascina per allargare"></i></span><span class="ar">Artista<i class="rz" data-c="3"></i></span><span class="sc">Scalette<i class="rz" data-c="4"></i></span><span class="stt2">Stato<i class="rz" data-c="5"></i></span><span class="m">BPM</span><span class="m">Tonalità</span><span class="m">Durata</span><span></span></div>`;
   h += rows.filter(r => !q || (r.x && ((r.x.title || '') + ' ' + (r.x.artist || '')).toLowerCase().includes(q))).map(({ i, b, x }) => {
     const [t, c] = stLabel(x), semi = b ? b.semi || 0 : 0, tempo = b ? b.tempo || 1 : 1;
     const bpm = x && x.bpm ? Math.round(x.bpm * tempo) : '–', key = x && x.key ? keyLabel(x.key, semi) : '–', dur = x && x.dur ? fmt0(x.dur) : '–';
@@ -1616,9 +1619,25 @@ function renderList() {
   }).join('');
   if (!rows.length) h += `<div class="muted" style="padding:16px">${pl ? 'Scaletta vuota: apri «Tutti i brani» e usa «+ Scaletta».' : 'Archivio vuoto: aggiungi i vostri MP3 o un link YouTube.'}</div>`;
   $('#lvTable').innerHTML = h;
+  applyCols();
   renderSel(!!pl);
 }
 let sel = new Set(), selCtx = null;
+// ---------- colonne allargabili ----------
+const COLDEF = [26, 35, 300, 160, 160, 128, 56, 72, 56, 176];
+let cols = (() => { try { const c = JSON.parse(localStorage.getItem('peslab:cols') || 'null'); if (Array.isArray(c) && c.length === COLDEF.length) return c; } catch (e) {} return null; })();
+function applyCols() { if (cols && innerWidth > 1200) $('#lvTable').style.setProperty('--cols', cols.map(x => x + 'px').join(' ')); else $('#lvTable').style.removeProperty('--cols'); }
+addEventListener('resize', applyCols);
+$('#lvTable').addEventListener('pointerdown', e => {
+  const h = e.target.closest('.rz'); if (!h) return;
+  e.preventDefault(); e.stopPropagation();
+  const hd = h.closest('.tr'); if (!cols) cols = [...hd.children].map(c => Math.round(c.getBoundingClientRect().width));
+  const i = +h.dataset.c, x0 = e.clientX, w0 = cols[i]; h.classList.add('on'); h.setPointerCapture(e.pointerId);
+  const mv = ev => { cols[i] = Math.max(50, Math.min(900, w0 + ev.clientX - x0)); applyCols(); };
+  const up = () => { h.classList.remove('on'); h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); try { localStorage.setItem('peslab:cols', JSON.stringify(cols)); } catch (er) {} };
+  h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up);
+});
+$('#lvTable').addEventListener('dblclick', e => { if (e.target.closest('.rz')) { cols = null; try { localStorage.removeItem('peslab:cols'); } catch (er) {} applyCols(); } });
 function renderSel(inPl) {
   $('#selBar').hidden = !sel.size; $('#selN').textContent = sel.size + (sel.size === 1 ? ' brano selezionato' : ' brani selezionati');
   $('#selRem').hidden = !inPl;
