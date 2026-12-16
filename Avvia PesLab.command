@@ -1,6 +1,7 @@
 #!/bin/bash
 # PesLab — avvio su Mac
 cd "$(dirname "$0")"
+export KMP_DUPLICATE_LIB_OK=TRUE
 VENV="$HOME/Library/Application Support/PesLab/venv"
 if [ ! -x "$VENV/bin/python" ]; then echo "Prima esegui «Installa PesLab.command»."; read -p "Premi Invio per chiudere"; exit 1; fi
 export PATH="$HOME/.local/bin:$PATH"

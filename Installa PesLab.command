@@ -1,6 +1,7 @@
 #!/bin/bash
 # PesLab — installazione per Mac (una volta sola)
 cd "$(dirname "$0")"
+export KMP_DUPLICATE_LIB_OK=TRUE
 VENV="$HOME/Library/Application Support/PesLab/venv"
 fail() { echo; echo "Qualcosa non è andato: $1"; echo "Fai una foto a questa finestra e mandala a Claude."; read -p "Premi Invio per chiudere"; exit 1; }
 echo "== Installazione di PesLab (circa 20-30 minuti, serve Internet) =="
