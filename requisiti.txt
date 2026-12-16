@@ -1,0 +1,13 @@
+# dipendenze di Demucs (installato a parte con --no-deps)
+dora-search
+einops
+julius>=0.2.3
+lameenc>=1.2
+openunmix
+pyyaml
+tqdm
+soundfile
+# download, conversione audio, testi
+yt-dlp
+imageio-ffmpeg
+faster-whisper

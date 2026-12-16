@@ -1,0 +1,6 @@
+Versione 2026.12.16
+- Impostazione stile Moises: scalette a sinistra, elenco al centro, barra comandi in basso
+- Karaoke parola per parola con accordi sopra il testo e diagrammi per chitarra
+- Scalette con tonalità e velocità salvate per ogni brano
+- Logo del Trio Pes Band
+- Tasto Service per gli aggiornamenti automatici

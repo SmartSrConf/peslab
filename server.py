@@ -1,0 +1,684 @@
+#!/usr/bin/env python3
+"""PesLab — server locale del Trio Pes Band.
+
+Serve l'app nel browser e fa il lavoro pesante sul computer:
+scaricamento da YouTube (yt-dlp), separazione in 6 tracce con IA (Demucs),
+trascrizione dei testi (faster-whisper). L'archivio dei brani sta in una
+cartella (di default "PesLab" dentro iCloud Drive) condivisa tra Mac e PC.
+"""
+import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile, threading, time, traceback, uuid, webbrowser
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse, unquote
+
+VERSION = "2026.12.16"
+HERE = os.path.dirname(os.path.abspath(__file__))
+CFG_PATH = os.path.join(HERE, "config.json")
+DEFAULT_CFG = {
+    "porta": 8777,
+    "archivio": "",                      # vuoto = cartella "PesLab" in iCloud Drive
+    "modello_separazione": "htdemucs_6s",  # voce, batteria, basso, chitarra, piano, altri
+    "modello_testi": "small",            # tiny / base / small / medium
+    "trascrivi_testi_automaticamente": True,
+    "aggiornamenti_repo": "SmartSrConf/peslab",   # repository GitHub con le nuove versioni
+    "aggiornamenti_token": "",                     # solo se il repository è privato
+}
+STEM_ORDER = ["vocals", "drums", "bass", "guitar", "piano", "other"]
+AUDIO_EXT = {".mp3", ".m4a", ".wav", ".flac", ".ogg", ".aac", ".aif", ".aiff", ".mp4", ".opus", ".webm"}
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+def load_cfg():
+    cfg = dict(DEFAULT_CFG)
+    try:
+        with open(CFG_PATH, encoding="utf-8") as f:
+            cfg.update(json.load(f))
+    except FileNotFoundError:
+        with open(CFG_PATH, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=2, ensure_ascii=False)
+    except Exception as e:
+        log("config.json non valido, uso i valori standard:", e)
+    return cfg
+
+
+def icloud_root():
+    home = os.path.expanduser("~")
+    for c in (os.path.join(home, "Library", "Mobile Documents", "com~apple~CloudDocs"),
+              os.path.join(home, "iCloudDrive"), os.path.join(home, "iCloud Drive")):
+        if os.path.isdir(c):
+            return c
+    return None
+
+
+def library_dir(cfg):
+    if cfg.get("archivio"):
+        p = os.path.expanduser(cfg["archivio"])
+    else:
+        root = icloud_root()
+        p = os.path.join(root, "PesLab") if root else os.path.join(HERE, "Archivio")
+    os.makedirs(p, exist_ok=True)
+    return p
+
+
+CFG = load_cfg()
+LIB = None
+JOBS = {}            # id -> {"fase", "progress", "msg"} (solo in memoria, non sincronizzato)
+Q = queue.Queue()
+LOCK = threading.Lock()
+_device = None
+
+
+def ffmpeg():
+    import imageio_ffmpeg
+    return imageio_ffmpeg.get_ffmpeg_exe()
+
+
+def device():
+    global _device
+    if _device is None:
+        _device = "cpu"
+        try:
+            import torch
+            if torch.cuda.is_available():
+                _device = "cuda"
+            elif getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+                _device = "mps"
+        except Exception:
+            pass
+    return _device
+
+
+# ---------- archivio ----------
+def song_dir(sid):
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", sid or ""):
+        raise ValueError("id non valido")
+    return os.path.join(LIB, sid)
+
+
+def read_json(path, default=None):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def write_json(path, data):
+    # scrittura diretta: iCloud per Windows tratta i "rinomina" come conflitti e crea copie "info 2.json"
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+
+
+def repair_conflicts(d):
+    """iCloud può lasciare 'nome 2.json', 'nome 3.json' al posto di 'nome.json': tiene la copia più recente."""
+    try:
+        names = os.listdir(d)
+    except OSError:
+        return
+    for base in ("info", "analysis", "lyrics", "markers", "scalette"):
+        cands = [n for n in names if re.fullmatch(re.escape(base) + r"( \d+)?\.json", n)]
+        if not cands or cands == [base + ".json"]:
+            continue
+        good = []
+        for n in cands:
+            if read_json(os.path.join(d, n)) is not None:
+                good.append(n)
+        if not good:
+            continue
+        best = max(good, key=lambda n: os.path.getmtime(os.path.join(d, n)))
+        if base == "info":   # unisce i campi: la copia più recente vince, le altre completano
+            merged = {}
+            for n in sorted(good, key=lambda n: os.path.getmtime(os.path.join(d, n))):
+                merged.update({k: v for k, v in read_json(os.path.join(d, n)).items() if v not in (None, [], "")})
+            data = merged
+        else:
+            data = read_json(os.path.join(d, best))
+        write_json(os.path.join(d, base + ".json"), data)
+        for n in cands:
+            if n != base + ".json":
+                try: os.remove(os.path.join(d, n))
+                except OSError: pass
+
+
+def info_path(sid):
+    return os.path.join(song_dir(sid), "info.json")
+
+
+def get_info(sid):
+    return read_json(info_path(sid), None)
+
+
+def set_info(sid, **kw):
+    with LOCK:
+        inf = get_info(sid) or {"id": sid}
+        inf.update(kw)
+        write_json(info_path(sid), inf)
+        return inf
+
+
+def slug(s):
+    s = re.sub(r"[^\w\s-]", "", s, flags=re.UNICODE).strip().lower()
+    s = re.sub(r"[\s_-]+", "-", s)[:50].strip("-")
+    return s or "brano"
+
+
+def new_song(title, source):
+    sid = slug(title) + "-" + uuid.uuid4().hex[:6]
+    os.makedirs(os.path.join(LIB, sid), exist_ok=True)
+    set_info(sid, id=sid, title=title, source=source, created=time.time(), status="in coda", stems=[], original=None, host=socket.gethostname())
+    return sid
+
+
+def list_songs():
+    out = []
+    for name in os.listdir(LIB):
+        d = os.path.join(LIB, name)
+        if not os.path.isdir(d) or name.startswith("."):
+            continue
+        repair_conflicts(d)
+        inf = read_json(os.path.join(d, "info.json"))
+        if not inf:
+            continue
+        sd = os.path.join(d, "stems")
+        if os.path.isdir(sd) and name not in JOBS and (not inf.get("stems") or inf.get("status") != "pronto"):
+            st_ = sorted([f for f in os.listdir(sd) if f.endswith(".mp3")], key=lambda x: STEM_ORDER.index(x[:-4]) if x[:-4] in STEM_ORDER else 99)
+            if len(st_) >= 4:
+                inf = set_info(name, stems=st_, status="pronto")
+        j = JOBS.get(name)
+        if j:
+            inf = dict(inf, job=j)
+        inf["lyrics"] = os.path.exists(os.path.join(d, "lyrics.json"))
+        an = read_json(os.path.join(d, "analysis.json")) or {}
+        inf["bpm"] = an.get("bpm"); inf["key"] = an.get("key"); inf["dur"] = an.get("dur") or inf.get("duration")
+        out.append(inf)
+    out.sort(key=lambda x: -(x.get("created") or 0))
+    return out
+
+
+def import_loose_files():
+    """MP3 messi direttamente nella cartella dell'archivio diventano brani."""
+    for name in os.listdir(LIB):
+        p = os.path.join(LIB, name)
+        ext = os.path.splitext(name)[1].lower()
+        if name.startswith(".") or not os.path.isfile(p) or ext not in AUDIO_EXT:
+            continue
+        if time.time() - os.path.getmtime(p) < 30:   # ancora in copia/sincronizzazione
+            continue
+        claimed = p + ".peslab-" + socket.gethostname()
+        try:
+            os.rename(p, claimed)                    # l'altro computer potrebbe prenderlo per primo
+        except OSError:
+            continue
+        sid = new_song(os.path.splitext(name)[0], "file")
+        shutil.move(claimed, os.path.join(song_dir(sid), "original" + ext))
+        set_info(sid, original="original" + ext)
+        enqueue("separa", sid)
+        log("Importato", name)
+
+
+# ---------- lavori ----------
+def enqueue(kind, sid, **kw):
+    JOBS[sid] = {"fase": "in coda", "progress": 0, "tipo": kind}
+    Q.put((kind, sid, kw))
+
+
+def job_update(sid, fase=None, progress=None, msg=None):
+    j = JOBS.setdefault(sid, {})
+    if fase is not None: j["fase"] = fase
+    if progress is not None: j["progress"] = round(progress, 3)
+    if msg is not None: j["msg"] = msg
+
+
+def worker():
+    while True:
+        kind, sid, kw = Q.get()
+        try:
+            if kind == "youtube":
+                do_youtube(sid, kw["url"])
+                do_separate(sid)
+                if CFG.get("trascrivi_testi_automaticamente"): safe_lyrics(sid, True)
+            elif kind == "separa":
+                do_separate(sid)
+                if CFG.get("trascrivi_testi_automaticamente"): safe_lyrics(sid, True)
+            elif kind == "testi":
+                safe_lyrics(sid, False)
+            JOBS.pop(sid, None)
+        except Exception as e:
+            traceback.print_exc()
+            set_info(sid, status="errore", error=str(e)[:400])
+            JOBS.pop(sid, None)
+        Q.task_done()
+
+
+def do_youtube(sid, url):
+    import yt_dlp
+    d = song_dir(sid)
+    set_info(sid, status="scarico")
+    job_update(sid, "scarico da YouTube", 0)
+
+    def hook(h):
+        if h.get("status") == "downloading":
+            tot = h.get("total_bytes") or h.get("total_bytes_estimate") or 0
+            if tot: job_update(sid, progress=h.get("downloaded_bytes", 0) / tot)
+    opts = {"format": "bestaudio/best", "outtmpl": os.path.join(d, "download.%(ext)s"), "noplaylist": True,
+            "quiet": True, "no_warnings": True, "progress_hooks": [hook]}
+    with yt_dlp.YoutubeDL(opts) as y:
+        info = y.extract_info(url, download=True)
+    src = next((os.path.join(d, f) for f in os.listdir(d) if f.startswith("download.")), None)
+    if not src:
+        raise RuntimeError("Download non riuscito")
+    job_update(sid, "converto in MP3", 1)
+    dst = os.path.join(d, "original.mp3")
+    subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", src, "-vn", "-ac", "2", "-ar", "44100", "-b:a", "256k", dst], check=True)
+    os.remove(src)
+    title = info.get("title") or "Brano da YouTube"
+    set_info(sid, title=title, original="original.mp3", source="youtube", url=url, duration=info.get("duration"))
+    log("Scaricato:", title)
+
+
+def do_separate(sid):
+    d = song_dir(sid)
+    inf = get_info(sid)
+    orig = os.path.join(d, inf["original"])
+    model = CFG.get("modello_separazione", "htdemucs_6s")
+    set_info(sid, status="separo")
+    job_update(sid, "preparo l'audio", 0)
+    tmp = tempfile.mkdtemp(prefix="peslab-")
+    try:
+        wav = os.path.join(tmp, "brano.wav")
+        subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", orig, "-vn", "-ac", "2", "-ar", "44100", wav], check=True)
+        dev = device()
+        ok = run_demucs(sid, wav, tmp, model, dev)
+        if not ok and dev != "cpu":
+            log("Riprovo la separazione su CPU")
+            ok = run_demucs(sid, wav, tmp, model, "cpu")
+        if not ok:
+            raise RuntimeError("Separazione non riuscita (vedi la finestra del server)")
+        res = os.path.join(tmp, model, "brano")
+        sd = os.path.join(d, "stems")
+        os.makedirs(sd, exist_ok=True)
+        stems = []
+        for f in sorted(os.listdir(res), key=lambda x: STEM_ORDER.index(x[:-4]) if x[:-4] in STEM_ORDER else 99):
+            shutil.move(os.path.join(res, f), os.path.join(sd, f))
+            stems.append(f)
+        set_info(sid, status="pronto", stems=stems, model=model, separated=time.time(), error=None)
+        log("Separato:", inf.get("title"), stems)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def run_demucs(sid, wav, out, model, dev):
+    job_update(sid, "separo le tracce (IA, " + dev + ")", 0)
+    env = dict(os.environ, PYTORCH_ENABLE_MPS_FALLBACK="1")
+    cmd = [sys.executable, "-m", "demucs", "-n", model, "--mp3", "--mp3-bitrate", "256", "-d", dev, "-o", out, wav]
+    if dev == "cpu":   # su processore usa più core in parallelo
+        cmd[3:3] = ["-j", str(max(1, min(4, (os.cpu_count() or 2) // 2)))]
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+    buf = b""
+    tail = []
+    while True:
+        ch = p.stdout.read(256)
+        if not ch:
+            break
+        buf = (buf + ch)[-4000:]
+        m = re.findall(rb"(\d{1,3})%\|", buf)
+        if m:
+            job_update(sid, progress=min(1, int(m[-1]) / 100))
+        tail = buf.decode("utf-8", "ignore").splitlines()[-6:]
+    p.wait()
+    if p.returncode != 0:
+        log("Demucs errore:", *tail)
+    return p.returncode == 0
+
+
+_whisper = None
+
+
+def safe_lyrics(sid, auto):
+    try:
+        do_lyrics(sid, auto)
+        set_info(sid, testo_errore=None)
+    except Exception as e:
+        log("TRASCRIZIONE NON RIUSCITA:", repr(e))
+        traceback.print_exc()
+        set_info(sid, testo_errore=str(e)[:200] or e.__class__.__name__)
+
+
+def do_lyrics(sid, auto):
+    global _whisper
+    d = song_dir(sid)
+    lp = os.path.join(d, "lyrics.json")
+    if auto and os.path.exists(lp):
+        return
+    inf = get_info(sid)
+    src = os.path.join(d, "stems", "vocals.mp3")
+    if not os.path.exists(src):
+        src = os.path.join(d, inf["original"])
+    job_update(sid, "trascrivo il testo (IA)", 0)
+    from faster_whisper import WhisperModel
+    if _whisper is None:
+        cuda = device() == "cuda"
+        _whisper = WhisperModel(CFG.get("modello_testi", "small"), device="cuda" if cuda else "cpu",
+                                compute_type="float16" if cuda else "int8")
+    segs, info = _whisper.transcribe(src, vad_filter=True, beam_size=5, word_timestamps=True)
+    lines = []
+    for s in segs:
+        t = s.text.strip()
+        if t:
+            ws = [[round(w.start, 2), round(w.end, 2), w.word.strip()] for w in (getattr(s, "words", None) or []) if w.word.strip()]
+            line = {"t": round(ws[0][0] if ws else s.start, 2), "e": round(ws[-1][1] if ws else s.end, 2), "s": t}
+            if ws: line["w"] = ws
+            lines.append(line)
+        if info.duration:
+            job_update(sid, progress=min(1, s.end / info.duration))
+    write_json(lp, {"lines": lines, "auto": True, "lingua": info.language})
+    log("Testo trascritto:", inf.get("title"), len(lines), "righe")
+
+
+# ---------- aggiornamento automatico (tasto Service) ----------
+import urllib.request, zipfile, io
+
+
+def gh_get(url, raw=False):
+    req = urllib.request.Request(url, headers={"User-Agent": "PesLab", "Accept": "application/vnd.github.raw" if raw else "application/vnd.github+json"})
+    tok = (CFG.get("aggiornamenti_token") or "").strip()
+    if tok:
+        req.add_header("Authorization", "Bearer " + tok)
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return r.read()
+
+
+def remote_version():
+    repo = CFG.get("aggiornamenti_repo") or DEFAULT_CFG["aggiornamenti_repo"]
+    txt = gh_get(f"https://api.github.com/repos/{repo}/contents/version.txt", raw=True).decode().strip()
+    notes = ""
+    try:
+        notes = gh_get(f"https://api.github.com/repos/{repo}/contents/novita.txt", raw=True).decode()[:2000]
+    except Exception:
+        pass
+    return txt, notes
+
+
+def do_update():
+    repo = CFG.get("aggiornamenti_repo") or DEFAULT_CFG["aggiornamenti_repo"]
+    data = gh_get(f"https://api.github.com/repos/{repo}/zipball/main")
+    z = zipfile.ZipFile(io.BytesIO(data))
+    root = z.namelist()[0].split("/")[0] + "/"
+    allowed = ("server.py", "web/", "requisiti.txt", "LEGGIMI.txt", "Avvia PesLab.bat", "Installa PesLab.bat",
+               "Avvia PesLab.command", "Installa PesLab.command", "version.txt")
+    bk = os.path.join(HERE, "backup-" + VERSION)
+    os.makedirs(bk, exist_ok=True)
+    n = 0
+    for name in z.namelist():
+        rel = name[len(root):]
+        if not rel or rel.endswith("/") or not rel.startswith(allowed) or ".." in rel:
+            continue
+        dst = os.path.join(HERE, *rel.split("/"))
+        if os.path.exists(dst):
+            os.makedirs(os.path.dirname(os.path.join(bk, rel)), exist_ok=True)
+            shutil.copy2(dst, os.path.join(bk, *rel.split("/")))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        with open(dst, "wb") as f:
+            f.write(z.read(name))
+        n += 1
+    log("Aggiornamento installato:", n, "file. Copia della versione precedente in", bk)
+    return n
+
+
+def restart_later():
+    def go():
+        time.sleep(1.5)
+        log("Riavvio di PesLab…")
+        args = [sys.executable, os.path.join(HERE, "server.py"), "--no-browser"]
+        if os.name == "nt":
+            subprocess.Popen(args, cwd=HERE)
+            os._exit(0)
+        else:
+            os.execv(sys.executable, args)
+    threading.Thread(target=go, daemon=True).start()
+
+
+# ---------- HTTP ----------
+def lan_ips():
+    ips = set()
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ips.add(s.getsockname()[0])
+        s.close()
+    except Exception:
+        pass
+    return sorted(ips)
+
+
+MIME = {".html": "text/html; charset=utf-8", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".wav": "audio/wav", ".flac": "audio/flac",
+        ".ogg": "audio/ogg", ".json": "application/json", ".aac": "audio/aac", ".mp4": "audio/mp4", ".webm": "audio/webm", ".opus": "audio/ogg"}
+
+
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def send(self, code, body=b"", ctype="application/json"):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body, ensure_ascii=False).encode()
+        elif isinstance(body, str):
+            body = body.encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return self.rfile.read(n) if n else b""
+
+    def parts(self):
+        return [unquote(p) for p in urlparse(self.path).path.strip("/").split("/") if p]
+
+    def do_GET(self):
+        p = self.parts()
+        try:
+            if not p or p == ["index.html"]:
+                with open(os.path.join(HERE, "web", "index.html"), "rb") as f:
+                    return self.send(200, f.read(), MIME[".html"])
+            if p == ["api", "stato"]:
+                return self.send(200, {"peslab": True, "versione": VERSION, "archivio": LIB, "porta": CFG["porta"], "indirizzi": [f"http://{i}:{CFG['porta']}" for i in lan_ips()],
+                                       "dispositivo": device(), "in_coda": Q.qsize()})
+            if p == ["api", "scalette"]:
+                repair_conflicts(LIB)
+                return self.send(200, read_json(os.path.join(LIB, "scalette.json"), {"scalette": []}))
+            if p == ["api", "brani"]:
+                return self.send(200, list_songs())
+            if len(p) == 3 and p[:2] == ["api", "brano"]:
+                sid = p[2]; d = song_dir(sid)
+                inf = get_info(sid)
+                if not inf: return self.send(404, {"errore": "brano non trovato"})
+                inf = dict(inf, job=JOBS.get(sid), analisi=read_json(os.path.join(d, "analysis.json")),
+                           testo=read_json(os.path.join(d, "lyrics.json")), sezioni=read_json(os.path.join(d, "markers.json"), []))
+                return self.send(200, inf)
+            if len(p) >= 3 and p[0] == "file":
+                d = os.path.realpath(song_dir(p[1]))
+                f = os.path.realpath(os.path.join(d, *p[2:]))
+                if not f.startswith(d + os.sep) or not os.path.isfile(f):
+                    return self.send(404, {"errore": "file non trovato"})
+                size = os.path.getsize(f)
+                self.send_response(200)
+                self.send_header("Content-Type", MIME.get(os.path.splitext(f)[1].lower(), "application/octet-stream"))
+                self.send_header("Content-Length", str(size))
+                self.end_headers()
+                with open(f, "rb") as fh:
+                    shutil.copyfileobj(fh, self.wfile, 1 << 20)
+                return
+            self.send(404, {"errore": "non trovato"})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as e:
+            traceback.print_exc()
+            self.send(500, {"errore": str(e)})
+
+    def do_POST(self):
+        p = self.parts()
+        try:
+            if p == ["api", "carica"]:
+                name = unquote(self.headers.get("X-Filename") or "brano.mp3")
+                ext = os.path.splitext(name)[1].lower()
+                if ext not in AUDIO_EXT:
+                    return self.send(400, {"errore": "formato non supportato"})
+                sid = new_song(os.path.splitext(os.path.basename(name))[0], "file")
+                n = int(self.headers.get("Content-Length") or 0)
+                with open(os.path.join(song_dir(sid), "original" + ext), "wb") as f:
+                    while n > 0:
+                        ch = self.rfile.read(min(n, 1 << 20))
+                        if not ch: break
+                        f.write(ch); n -= len(ch)
+                set_info(sid, original="original" + ext)
+                enqueue("separa", sid)
+                return self.send(200, {"id": sid})
+            if p == ["api", "service", "controlla"]:
+                try:
+                    v, notes = remote_version()
+                    return self.send(200, {"attuale": VERSION, "disponibile": v, "nuova": v > VERSION, "novita": notes})
+                except Exception as e:
+                    return self.send(200, {"attuale": VERSION, "errore": "Non riesco a controllare gli aggiornamenti: " + str(e)[:200]})
+            if p == ["api", "service", "aggiorna"]:
+                if JOBS:
+                    return self.send(409, {"errore": "Aspetta che finiscano i brani in lavorazione, poi riprova."})
+                try:
+                    n = do_update()
+                except Exception as e:
+                    return self.send(500, {"errore": "Aggiornamento non riuscito: " + str(e)[:200]})
+                self.send(200, {"ok": True, "file": n})
+                restart_later()
+                return
+            if p == ["api", "youtube"]:
+                url = (json.loads(self.body() or b"{}").get("url") or "").strip()
+                if not re.match(r"^https?://", url):
+                    return self.send(400, {"errore": "link non valido"})
+                sid = new_song("Da YouTube…", "youtube")
+                set_info(sid, url=url)
+                enqueue("youtube", sid, url=url)
+                return self.send(200, {"id": sid})
+            if len(p) == 4 and p[:2] == ["api", "brano"] and p[3] in ("separa", "testi"):
+                sid = p[2]
+                if not get_info(sid): return self.send(404, {"errore": "brano non trovato"})
+                if sid in JOBS: return self.send(409, {"errore": "lavoro già in corso"})
+                enqueue(p[3], sid)
+                return self.send(200, {"ok": True})
+            self.send(404, {"errore": "non trovato"})
+        except Exception as e:
+            traceback.print_exc()
+            self.send(500, {"errore": str(e)})
+
+    def do_PUT(self):
+        p = self.parts()
+        files = {"analisi": "analysis.json", "testo": "lyrics.json", "sezioni": "markers.json"}
+        try:
+            if p == ["api", "scalette"]:
+                data = json.loads(self.body())
+                if not isinstance(data.get("scalette"), list): return self.send(400, {"errore": "formato non valido"})
+                write_json(os.path.join(LIB, "scalette.json"), data)
+                return self.send(200, {"ok": True})
+            if len(p) == 4 and p[:2] == ["api", "brano"] and p[3] in files:
+                d = song_dir(p[2])
+                if not os.path.isdir(d): return self.send(404, {"errore": "brano non trovato"})
+                write_json(os.path.join(d, files[p[3]]), json.loads(self.body()))
+                return self.send(200, {"ok": True})
+            if len(p) == 3 and p[:2] == ["api", "brano"]:
+                data = json.loads(self.body())
+                t = (data.get("title") or "").strip()
+                if t: set_info(p[2], title=t[:200])
+                return self.send(200, {"ok": True})
+            self.send(404, {"errore": "non trovato"})
+        except Exception as e:
+            self.send(500, {"errore": str(e)})
+
+    def do_DELETE(self):
+        p = self.parts()
+        try:
+            if len(p) == 3 and p[:2] == ["api", "brano"]:
+                sid = p[2]
+                if sid in JOBS: return self.send(409, {"errore": "lavoro in corso"})
+                trash = os.path.join(LIB, ".cestino")
+                os.makedirs(trash, exist_ok=True)
+                shutil.move(song_dir(sid), os.path.join(trash, sid))
+                return self.send(200, {"ok": True})
+            self.send(404, {"errore": "non trovato"})
+        except Exception as e:
+            self.send(500, {"errore": str(e)})
+
+
+def resume_pending():
+    """Brani rimasti a metà (computer spento durante il lavoro) tornano in coda, solo se creati qui."""
+    host = socket.gethostname()
+    for s in list_songs():
+        if s.get("host") != host:
+            continue
+        if s.get("status") in ("in coda", "separo") and s.get("original"):
+            enqueue("separa", s["id"])
+        elif s.get("status") in ("in coda", "scarico") and s.get("url"):
+            enqueue("youtube", s["id"], url=s["url"])
+
+
+def setup_models():
+    log("Scarico i modelli di IA (una volta sola, qualche minuto)…")
+    from demucs.pretrained import get_model
+    get_model(CFG.get("modello_separazione", "htdemucs_6s"))
+    log("Modello di separazione pronto.")
+    from faster_whisper import WhisperModel
+    WhisperModel(CFG.get("modello_testi", "small"), device="cpu", compute_type="int8")
+    log("Modello dei testi pronto.")
+    import imageio_ffmpeg
+    log("ffmpeg:", imageio_ffmpeg.get_ffmpeg_exe())
+    log("Dispositivo per l'IA:", device())
+
+
+def main():
+    global LIB
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--setup", action="store_true", help="scarica i modelli e termina")
+    ap.add_argument("--no-browser", action="store_true")
+    a = ap.parse_args()
+    if a.setup:
+        setup_models(); return
+    LIB = library_dir(CFG)
+    threading.Thread(target=worker, daemon=True).start()
+
+    def watcher():
+        while True:
+            try: import_loose_files()
+            except Exception as e: log("Import:", e)
+            time.sleep(10)
+    threading.Thread(target=watcher, daemon=True).start()
+    resume_pending()
+    port = int(CFG.get("porta", 8777))
+    srv = None
+    for _ in range(20):   # dopo un riavvio la porta può restare occupata qualche istante
+        try:
+            srv = ThreadingHTTPServer(("0.0.0.0", port), H); break
+        except OSError:
+            time.sleep(0.5)
+    if srv is None:
+        log("La porta", port, "è occupata: PesLab è forse già aperto in un'altra finestra?"); return
+    log("PesLab è attivo. Versione", VERSION)
+    log("Archivio:", LIB)
+    log("Su questo computer:  http://localhost:%d" % port)
+    for i in lan_ips():
+        log("Da telefoni/tablet sulla stessa Wi-Fi:  http://%s:%d" % (i, port))
+    log("Per chiudere PesLab chiudi questa finestra.")
+    if not a.no_browser:
+        threading.Timer(1.0, lambda: webbrowser.open("http://localhost:%d" % port)).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

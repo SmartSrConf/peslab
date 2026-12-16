@@ -1,0 +1,105 @@
+PesLab — lo studio del Trio Pes Band
+=====================================
+
+PesLab gira sul computer della sala (Mac) e/o sul PC Windows. Fa:
+  - scaricamento di brani da un link YouTube (uso privato del gruppo)
+  - separazione con IA in 6 tracce: voce, batteria, basso, chitarra, piano, altri
+  - accordi, tonalità, BPM e battute
+  - trascrizione automatica del testo, già sincronizzato (da ricontrollare)
+  - velocità, tonalità, loop, allenatore di velocità, sezioni, esportazione
+L'archivio sta in iCloud Drive, nella cartella "PesLab", così Mac e PC
+vedono gli stessi brani, già separati, con testi e sezioni.
+
+
+1) PREPARARE LA CARTELLA IN iCLOUD (una volta sola)
+---------------------------------------------------
+- Sul Mac, in Finder > iCloud Drive, crea una cartella chiamata  PesLab
+- Se Mac e PC usano due ID Apple diversi: tasto destro sulla cartella >
+  Condividi > Condividi cartella, e invita l'altro account.
+- IMPORTANTE, perché i file siano sempre presenti sul disco:
+    Mac:     tasto destro sulla cartella PesLab > "Mantieni scaricato" (dipende dalla versione di macOS)
+             (sui macOS più vecchi: Impostazioni di Sistema > ID Apple >
+             iCloud > disattiva "Ottimizza spazio Mac")
+    Windows: installa "iCloud per Windows" dal Microsoft Store, accedi,
+             attiva iCloud Drive; poi in Esplora file tasto destro sulla
+             cartella PesLab > "Mantieni sempre su questo dispositivo".
+Se la cartella ha un altro nome o sta altrove, scrivi il percorso completo
+in config.json alla voce "archivio".
+
+
+2) INSTALLARE (una volta sola per computer, ~20-30 minuti, serve Internet)
+--------------------------------------------------------------------------
+Copia la cartella PesLab dove vuoi (per esempio in Documenti; NON dentro
+iCloud Drive).
+
+MAC
+- Doppio clic su  "Installa PesLab.command"
+- Se il Mac dice che non può aprirlo perché lo sviluppatore non è
+  verificato: tasto destro sul file > Apri > Apri.
+  (Oppure: apri Terminale, scrivi  bash  e uno spazio, trascina il file
+  nella finestra e premi Invio.)
+
+WINDOWS 10
+- Doppio clic su  "Installa PesLab.bat"
+- Se compare "Windows ha protetto il PC": Ulteriori informazioni >
+  Esegui comunque.
+
+
+3) USARE PesLab
+---------------
+- Mac:     doppio clic su "Avvia PesLab.command"
+- Windows: doppio clic su "Avvia PesLab.bat"
+Si apre una finestra nera (il server: lasciala aperta) e il browser con
+PesLab. Per chiudere PesLab chiudi la finestra nera.
+
+Aggiungere brani:
+- "Aggiungi brani" in alto, oppure trascina gli MP3 sulla pagina
+  (anche più file insieme);
+- oppure incolla un link YouTube in "Archivio del gruppo" > Scarica e separa;
+- oppure copia gli MP3 direttamente nella cartella PesLab di iCloud:
+  vengono importati da soli dopo circa un minuto.
+Ogni brano viene separato in automatico. Mentre aspetti puoi già
+suonarci sopra: PesLab usa una separazione rapida e passa alle tracce IA
+appena sono pronte.
+
+Da telefono o tablet: collegati alla stessa Wi-Fi e apri l'indirizzo che
+compare nella finestra nera (tipo http://192.168.1.20:8777). La prima
+volta Mac/Windows potrebbero chiedere di consentire le connessioni in
+entrata a Python: rispondi Consenti (rete privata).
+
+Testi: nel riquadro Testo, "Trascrivi con IA" li ricava dalla voce, già
+sincronizzati. Il cantato non è sempre chiaro: ricontrolla con "Modifica".
+
+
+4) TEMPI INDICATIVI PER UN BRANO DI 4 MINUTI
+--------------------------------------------
+- Mac con chip Apple (M1-M4):   ~1-2 min separazione, ~1-2 min testo
+- Mac Intel / PC senza NVIDIA:  ~5-10 min separazione, ~3-5 min testo
+- PC con scheda NVIDIA:         meno di 1 min
+Conviene caricare i brani prima delle prove: lavorano da soli in coda.
+
+
+5) IMPOSTAZIONI (config.json, si modifica con TextEdit / Blocco note)
+-----------------------------------------------------------------------
+  "porta": 8777                        indirizzo del server
+  "archivio": ""                       vuoto = iCloud Drive/PesLab
+  "modello_separazione": "htdemucs_6s" 6 tracce; "htdemucs_ft" = 4 tracce
+                                       di qualità più alta ma 4 volte più lento
+  "modello_testi": "small"             "medium" più preciso ma più lento
+  "trascrivi_testi_automaticamente": true
+
+
+6) SE QUALCOSA NON VA
+---------------------
+- YouTube non scarica più: chiudi e riapri PesLab (yt-dlp si aggiorna da
+  solo a ogni avvio).
+- Un brano resta in "errore": tasto Elimina e ricaricalo; se si ripete,
+  fai una foto alla finestra nera e mandala a Claude.
+- I brani eliminati finiscono in PesLab/.cestino dentro iCloud.
+- Usate PesLab su un solo computer alla volta per caricare brani: i due
+  computer vedono lo stesso archivio, ma ognuno elabora i brani che
+  riceve lui.
+
+Nota: scaricare da YouTube è contrario ai termini di YouTube; PesLab è
+pensato solo per uso privato del gruppo e i brani restano sui vostri
+computer.

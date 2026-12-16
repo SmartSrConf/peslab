@@ -1,0 +1,9 @@
+{
+  "porta": 8777,
+  "archivio": "",
+  "modello_separazione": "htdemucs_6s",
+  "modello_testi": "small",
+  "trascrivi_testi_automaticamente": true,
+  "aggiornamenti_repo": "SmartSrConf/peslab",
+  "aggiornamenti_token": ""
+}
