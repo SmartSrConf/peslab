@@ -105,7 +105,7 @@ body{padding-bottom:128px}
       <div class="tb" id="lvTable"></div>
     </section>
     <section id="playerView">
-      <div class="ptop"><button id="pvBack" hidden>← Elenco</button><h2 id="pvTitle"></h2><span style="flex:1"></span><nav class="tabs" aria-label="Viste"><button data-v="testi" class="on">Testi</button><button data-v="accordi">Accordi</button><button data-v="tracce">Tracce</button><button data-v="strumenti">Strumenti</button></nav></div>
+      <div class="ptop"><button id="pvBack" hidden>← Elenco</button><h2 id="pvTitle"></h2><button id="pvEdit" hidden title="Modifica titolo e autore" aria-label="Modifica titolo e autore">✎</button><span style="flex:1"></span><nav class="tabs" aria-label="Viste"><button data-v="testi" class="on">Testi</button><button data-v="accordi">Accordi</button><button data-v="tracce">Tracce</button><button data-v="strumenti">Strumenti</button></nav></div>
       <div class="pnl" id="pnl-testi"></div>
       <div class="pnl" id="pnl-accordi" hidden></div>
       <div class="pnl" id="pnl-tracce" hidden></div>
@@ -1377,6 +1377,7 @@ async function openServerSong(id) {
   status('Carico «' + inf.title + '»…', 0.05);
   const { L, R } = await decode(await (await fetch('file/' + encodeURIComponent(id) + '/' + inf.original)).arrayBuffer());
   setSong(inf.title, L, R, inf.source === 'youtube' ? 'Scaricato da YouTube.' : '', id);
+  song.artist = inf.artist || '';
   if (inf.sezioni && inf.sezioni.length) { song.markers = inf.sezioni; renderMarkers(); }
   if (inf.testo && inf.testo.lines) { song.lyr = { lines: inf.testo.lines }; renderLyr(); }
   renderLib();
@@ -1525,7 +1526,7 @@ function setView(v) {
   for (const k of ['testi', 'accordi', 'tracce', 'strumenti']) $('#pnl-' + k).hidden = k !== v;
 }
 function showList() { $('#listView').hidden = false; $('#playerView').hidden = true; renderSide(); renderList(); }
-function showPlayer() { $('#listView').hidden = true; $('#playerView').hidden = false; $('#pvBack').hidden = !srv; renderSide(); }
+function showPlayer() { $('#listView').hidden = true; $('#playerView').hidden = false; $('#pvBack').hidden = !srv; $('#pvEdit').hidden = !srv; renderSide(); }
 function queue() {
   if (curList) { const pl = pls.scalette.find(x => x.id === curList); return pl ? pl.brani.map(b => b.id) : []; }
   return lib.filter(x => x.original).map(x => x.id);
@@ -1546,7 +1547,7 @@ function renderSide() {
   if (inPlayer) {
     const ids = queue(), pl = curList && pls.scalette.find(x => x.id === curList);
     h += `<button class="si" id="sideBack"><b>← ${esc(pl ? pl.nome : 'Tutti i brani')}</b><small>${ids.length} brani</small></button>`;
-    h += ids.map((id, i) => { const x = lib.find(y => y.id === id); const [t, c] = stLabel(x); return `<button class="si${i === qIdx && song && song.sid === id ? ' on' : ''}" data-q="${i}"><b>${esc(x ? x.title : '(eliminato)')}</b><span class="st ${c}">${t}</span></button>`; }).join('');
+    h += ids.map((id, i) => { const x = lib.find(y => y.id === id); const [t, c] = stLabel(x); return `<button class="si${i === qIdx && song && song.sid === id ? ' on' : ''}" data-q="${i}"><span style="display:grid;min-width:0"><b>${esc(x ? x.title : '(eliminato)')}</b><small>${esc(x && x.artist || '')}</small></span><span class="st ${c}">${t}</span></button>`; }).join('');
   } else {
     h += `<div class="sh">ARCHIVIO</div><button class="si${curList === '' ? ' on' : ''}" data-l=""><b>Tutti i brani</b><small>${lib.length}</small></button>`;
     h += `<div class="sh">SCALETTE</div>` + pls.scalette.map(x => `<button class="si${curList === x.id ? ' on' : ''}" data-l="${esc(x.id)}"><b>${esc(x.nome)}</b><small>${x.brani.length}</small></button>`).join('');
@@ -1594,16 +1595,16 @@ function renderList() {
   $('#lvTools').hidden = !!pl; $('#lvPlTools').hidden = !pl; $('#lvRenBtn').hidden = !pl; $('#plAddBox').hidden = !pl; $('#lvSearch').hidden = !!pl;
   const rows = pl ? pl.brani.map((b, i) => ({ i, b, x: lib.find(y => y.id === b.id) })) : lib.map((x, i) => ({ i, x }));
   $('#lvCount').textContent = rows.length + ' brani';
-  const vis = rows.filter(r => !q || (r.x && (r.x.title || '').toLowerCase().includes(q)));
+  const vis = rows.filter(r => !q || (r.x && ((r.x.title || '') + ' ' + (r.x.artist || '')).toLowerCase().includes(q)));
   const allOn = vis.length && vis.every(r => sel.has(pl ? 'i' + r.i : r.x && r.x.id));
   let h = `<div class="tr hd"><input type="checkbox" id="selAll" aria-label="Seleziona tutti"${allOn ? ' checked' : ''}><span>#</span><span>Titolo</span><span class="stt2">Stato</span><span class="m">BPM</span><span class="m">Tonalità</span><span class="m">Durata</span><span></span></div>`;
-  h += rows.filter(r => !q || (r.x && (r.x.title || '').toLowerCase().includes(q))).map(({ i, b, x }) => {
+  h += rows.filter(r => !q || (r.x && ((r.x.title || '') + ' ' + (r.x.artist || '')).toLowerCase().includes(q))).map(({ i, b, x }) => {
     const [t, c] = stLabel(x), semi = b ? b.semi || 0 : 0, tempo = b ? b.tempo || 1 : 1;
     const bpm = x && x.bpm ? Math.round(x.bpm * tempo) : '–', key = x && x.key ? keyLabel(x.key, semi) : '–', dur = x && x.dur ? fmt0(x.dur) : '–';
     const act = pl ? `<button data-addto="${esc(b.id)}" title="Aggiungi anche a un’altra scaletta">+</button><button data-pl="su" data-i="${i}" aria-label="Sposta su">▲</button><button data-pl="giu" data-i="${i}" aria-label="Sposta giù">▼</button><button data-pl="via" data-i="${i}" aria-label="Togli">✕</button>`
       : `<button data-addto="${esc(x.id)}">+ Scaletta</button><button data-del="${esc(x.id)}">${delArm === x.id ? 'Conferma' : 'Elimina'}</button>`;
     const sk = pl ? 'i' + i : (x && x.id);
-    return `<div class="tr${song && x && song.sid === x.id ? ' cur' : ''}" data-r="${i}"><input type="checkbox" data-sel="${esc(sk)}" aria-label="Seleziona"${sel.has(sk) ? ' checked' : ''}><span class="n">${i + 1}</span><b>${esc(x ? x.title : '(brano eliminato)')}</b><span class="stt2 m ${c}">${t}</span><span class="m">${bpm}</span><span class="m">${key}${semi ? ' <small>(' + (semi > 0 ? '+' : '') + semi + ')</small>' : ''}</span><span class="m">${dur}</span><span class="act">${act}</span></div>`;
+    return `<div class="tr${song && x && song.sid === x.id ? ' cur' : ''}" data-r="${i}"><input type="checkbox" data-sel="${esc(sk)}" aria-label="Seleziona"${sel.has(sk) ? ' checked' : ''}><span class="n">${i + 1}</span><span style="display:grid;min-width:0"><b>${esc(x ? x.title : '(brano eliminato)')}</b><small class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x && x.artist || '')}</small></span><span class="stt2 m ${c}">${t}</span><span class="m">${bpm}</span><span class="m">${key}${semi ? ' <small>(' + (semi > 0 ? '+' : '') + semi + ')</small>' : ''}</span><span class="m">${dur}</span><span class="act">${act}</span></div>`;
   }).join('');
   if (!rows.length) h += `<div class="muted" style="padding:16px">${pl ? 'Scaletta vuota: apri «Tutti i brani» e usa «+ Scaletta».' : 'Archivio vuoto: aggiungi i vostri MP3 o un link YouTube.'}</div>`;
   $('#lvTable').innerHTML = h;
@@ -1677,7 +1678,7 @@ $('#lvTable').addEventListener('click', async e => {
   if (cb) { e.stopPropagation(); if (cb.checked) sel.add(cb.dataset.sel); else sel.delete(cb.dataset.sel); renderList(); return; }
   if (e.target.id === 'selAll') {
     const pl = curList && pls.scalette.find(x => x.id === curList), q = $('#lvSearch').value.trim().toLowerCase();
-    const keys = pl ? pl.brani.map((b, i) => 'i' + i) : lib.filter(x => !q || (x.title || '').toLowerCase().includes(q)).map(x => x.id);
+    const keys = pl ? pl.brani.map((b, i) => 'i' + i) : lib.filter(x => !q || ((x.title || '') + ' ' + (x.artist || '')).toLowerCase().includes(q)).map(x => x.id);
     if (e.target.checked) keys.forEach(k => sel.add(k)); else keys.forEach(k => sel.delete(k));
     renderList(); return;
   }
@@ -1709,6 +1710,17 @@ async function openQ(i) {
   qIdx = i; renderSide();
 }
 $('#pvBack').onclick = showList;
+$('#pvEdit').onclick = () => {
+  if (!song || !song.sid) return;
+  const inp = 'style="border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:44px;padding:0 10px;font-size:16px"';
+  modal('Titolo e autore', `<label class="f">Titolo<input id="mdTit" ${inp}></label><label class="f">Autore<input id="mdArt" ${inp}></label><button id="mdOk" class="on">Salva</button>`, async e => {
+    if (!e.target.closest('#mdOk')) return;
+    const title = $('#mdTit').value.trim() || song.name, artist = $('#mdArt').value.trim();
+    await fetch('api/brano/' + encodeURIComponent(song.sid), { method: 'PUT', body: JSON.stringify({ title, artist }) }).catch(() => {});
+    song.name = title; song.artist = artist; song.barKey = ''; closeModal(); refreshLib();
+  });
+  $('#mdTit').value = song.name; $('#mdArt').value = song.artist || '';
+};
 // bottom bar
 function barTick(t) {
   if (!song) return;
@@ -1722,9 +1734,9 @@ function barTick(t) {
     song.barKey = bk;
     $('#bBpm').textContent = (an ? Math.round(an.bpm * st.tempo) : '–') + ' bpm' + (st.tempo !== 1 ? ' · ' + Math.round(st.tempo * 100) + '%' : '');
     $('#bKey').textContent = an ? keyLabel(an.key, st.semi) + (st.semi ? ' (' + (st.semi > 0 ? '+' : '') + st.semi + ')' : '') : (st.semi ? (st.semi > 0 ? '+' : '') + st.semi : '–');
-    $('#bTitle').textContent = song.name; $('#pvTitle').textContent = song.name;
+    $('#bTitle').textContent = song.name; $('#pvTitle').textContent = song.name + (song.artist ? ' — ' + song.artist : '');
     const pl = curList && pls.scalette.find(x => x.id === curList);
-    $('#bSub').textContent = pl && qIdx >= 0 ? pl.nome + ' · ' + (qIdx + 1) + ' di ' + pl.brani.length : '';
+    $('#bSub').textContent = [song.artist, pl && qIdx >= 0 ? pl.nome + ' · ' + (qIdx + 1) + ' di ' + pl.brani.length : ''].filter(Boolean).join(' · ');
   }
   $('#bIcPlay').hidden = st.playing; $('#bIcPause').hidden = !st.playing;
   $('#bLoop').classList.toggle('on', st.loop.on); $('#bClick').classList.toggle('on', st.click);

@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.16.3"
+VERSION = "2026.12.16.4"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -167,6 +167,58 @@ def slug(s):
     return s or "brano"
 
 
+JUNK = re.compile(r"\s*[\[(](?:\s*ezmp3\.cc\s*|official\s*(?:music\s*)?(?:video|audio)|video\s*ufficiale|audio|lyrics?(?:\s*video)?|testo|hd|hq|4k|visualizer|videoclip)[\])]\s*", re.I)
+
+
+def clean_title(t):
+    return re.sub(r"\s{2,}", " ", JUNK.sub(" ", t or "")).strip(" -_") or (t or "").strip()
+
+
+def split_artist(title, artist=""):
+    """'Vasco Rossi - Ormai è tardi' -> ('Ormai è tardi', 'Vasco Rossi')"""
+    title = clean_title(title)
+    if not artist:
+        m = re.match(r"^\s*(?:\(tab\)\s*)?(?:N[°'’ ]*\s*\d+\s*)?(.+?)\s+[-–—]\s+(.+)$", title)
+        if m:
+            return m.group(2).strip(), m.group(1).strip()
+    return title, (artist or "").strip()
+
+
+def probe_tags(path):
+    try:
+        r = subprocess.run([ffmpeg(), "-hide_banner", "-i", path], capture_output=True, text=True, errors="ignore", timeout=60)
+        tags = {}
+        for k, v in re.findall(r"^\s{2,}(title|artist|album_artist)\s*:\s*(.+)$", r.stderr, re.M | re.I):
+            tags.setdefault(k.lower(), v.strip())
+        return tags.get("title", ""), tags.get("artist") or tags.get("album_artist", "")
+    except Exception:
+        return "", ""
+
+
+def fill_artist(sid, fallback_title):
+    """Titolo e autore dai tag del file, altrimenti da 'Autore - Titolo' nel nome."""
+    inf = get_info(sid) or {}
+    t, a = ("", "")
+    if inf.get("original"):
+        t, a = probe_tags(os.path.join(song_dir(sid), inf["original"]))
+    title, artist = split_artist(t or fallback_title, a)
+    set_info(sid, title=title, artist=artist)
+
+
+def backfill_artists():
+    for s in list_songs():
+        if "artist" in s:
+            continue
+        try:
+            if s.get("source") == "youtube" or not s.get("original"):
+                title, artist = split_artist(s.get("title", ""))
+                set_info(s["id"], title=title, artist=artist)
+            else:
+                fill_artist(s["id"], s.get("title", ""))
+        except Exception as e:
+            log("Autore non ricavato per", s.get("title"), e)
+
+
 def new_song(title, source):
     sid = slug(title) + "-" + uuid.uuid4().hex[:6]
     os.makedirs(os.path.join(LIB, sid), exist_ok=True)
@@ -217,6 +269,7 @@ def import_loose_files():
         sid = new_song(os.path.splitext(name)[0], "file")
         shutil.move(claimed, os.path.join(song_dir(sid), "original" + ext))
         set_info(sid, original="original" + ext)
+        fill_artist(sid, os.path.splitext(name)[0])
         enqueue("separa", sid)
         log("Importato", name)
 
@@ -276,8 +329,14 @@ def do_youtube(sid, url):
     dst = os.path.join(d, "original.mp3")
     subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", src, "-vn", "-ac", "2", "-ar", "44100", "-b:a", "256k", dst], check=True)
     os.remove(src)
-    title = info.get("title") or "Brano da YouTube"
-    set_info(sid, title=title, original="original.mp3", source="youtube", url=url, duration=info.get("duration"))
+    raw = info.get("title") or "Brano da YouTube"
+    if info.get("artist") or info.get("creator"):
+        title, artist = clean_title(info.get("track") or raw), (info.get("artist") or info.get("creator")).split(",")[0].strip()
+    else:
+        title, artist = split_artist(raw)
+        if not artist:
+            artist = re.sub(r"\s*-\s*Topic$", "", info.get("channel") or info.get("uploader") or "").strip()
+    set_info(sid, title=title, artist=artist, original="original.mp3", source="youtube", url=url, duration=info.get("duration"))
     log("Scaricato:", title)
 
 
@@ -542,6 +601,7 @@ class H(BaseHTTPRequestHandler):
                         if not ch: break
                         f.write(ch); n -= len(ch)
                 set_info(sid, original="original" + ext)
+                fill_artist(sid, os.path.splitext(os.path.basename(name))[0])
                 enqueue("separa", sid)
                 return self.send(200, {"id": sid})
             if p == ["api", "service", "controlla"]:
@@ -597,6 +657,7 @@ class H(BaseHTTPRequestHandler):
                 data = json.loads(self.body())
                 t = (data.get("title") or "").strip()
                 if t: set_info(p[2], title=t[:200])
+                if "artist" in data: set_info(p[2], artist=(data.get("artist") or "").strip()[:200])
                 return self.send(200, {"ok": True})
             self.send(404, {"errore": "non trovato"})
         except Exception as e:
@@ -660,6 +721,7 @@ def main():
             time.sleep(10)
     threading.Thread(target=watcher, daemon=True).start()
     resume_pending()
+    threading.Thread(target=backfill_artists, daemon=True).start()
     port = int(CFG.get("porta", 8777))
     srv = None
     for _ in range(20):   # dopo un riavvio la porta può restare occupata qualche istante
