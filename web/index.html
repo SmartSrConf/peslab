@@ -101,7 +101,7 @@ body{padding-bottom:128px}
     <section id="listView" hidden>
       <div class="lvh"><div><div class="muted small" id="lvKind">Archivio</div><div class="row" style="flex-wrap:nowrap"><h2 id="lvTitle">Tutti i brani</h2><button id="lvRenBtn" hidden title="Rinomina scaletta" aria-label="Rinomina scaletta">✎ Rinomina</button></div><div class="muted small" id="lvCount"></div></div><span class="sp"></span>
         <div class="row" id="lvTools"><button id="lvAdd">+ Aggiungi brani</button><input id="lvYt" type="url" placeholder="Link YouTube" aria-label="Link YouTube"><button id="lvYtGo">Scarica</button></div>
-        <div class="row" id="lvPlTools" hidden><button id="lvDel">Elimina scaletta</button></div>
+        <div class="row" id="lvPlTools" hidden><button id="lvClean" hidden>Togli i brani eliminati</button><button id="lvDel">Elimina scaletta</button></div>
       </div>
       <input id="lvSearch" type="search" placeholder="Cerca" aria-label="Cerca" style="border:1px solid var(--line);background:var(--panel);border-radius:10px;min-height:42px;padding:0 12px;font-size:16px">
       <div id="plAddBox" hidden style="position:relative"><input id="plFind" type="search" placeholder="Cerca un brano dell’archivio da aggiungere a questa scaletta" aria-label="Cerca brani da aggiungere" style="width:100%;border:1px solid var(--acc);background:var(--panel);border-radius:10px;min-height:46px;padding:0 12px;font-size:16px"><div id="plFindRes" class="tb" style="margin-top:4px"></div></div>
@@ -1376,6 +1376,8 @@ async function refreshLib() {
 }
 async function openServerSong(id) {
   await initAudio();
+  const li = lib.find(x => x.id === id);
+  if (li && li.pending) { status('«' + li.title + '» sta ancora arrivando da iCloud: riprova tra poco.', null); return; }
   let inf; try { inf = await (await fetch('api/brano/' + encodeURIComponent(id), { cache: 'no-store' })).json(); } catch (e) { return; }
   if (!inf.original) { status('«' + inf.title + '» è ancora in download, riprova tra poco.', null); return; }
   status('Carico «' + inf.title + '»…', 0.05);
@@ -1544,6 +1546,7 @@ function stLabel(x) {
   if (x.job) return [esc(x.job.fase) + (x.job.progress ? ' ' + Math.round(x.job.progress * 100) + '%' : ''), ''];
   if (x.status === 'pronto') return [x.lyrics ? 'pronto · testo' : (x.testo_errore ? 'testo non riuscito' : 'pronto'), x.testo_errore && !x.lyrics ? 'err' : 'ok'];
   if (x.status === 'errore') return ['errore', 'err'];
+  if (x.pending) return ['in arrivo da iCloud…', ''];
   return [esc(x.status || ''), ''];
 }
 function renderSide() {
@@ -1601,6 +1604,8 @@ $('#side').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.
 function renderList() {
   const pl = curList && pls.scalette.find(x => x.id === curList), q = $('#lvSearch').value.trim().toLowerCase();
   $('#lvKind').textContent = pl ? 'Scaletta' : 'Archivio'; $('#lvTitle').textContent = pl ? pl.nome : 'Tutti i brani';
+  const miss = pl ? pl.brani.filter(b => !lib.find(y => y.id === b.id)).length : 0;
+  $('#lvClean').hidden = !miss; $('#lvClean').textContent = 'Togli i brani eliminati (' + miss + ')';
   $('#lvTools').hidden = !!pl; $('#lvPlTools').hidden = !pl; $('#lvRenBtn').hidden = !pl; $('#plAddBox').hidden = !pl; $('#lvSearch').hidden = !!pl;
   const rows = pl ? pl.brani.map((b, i) => ({ i, b, x: lib.find(y => y.id === b.id) })) : lib.map((x, i) => ({ i, x }));
   $('#lvCount').textContent = rows.length + ' brani';
@@ -1728,6 +1733,7 @@ $('#lvSearch').addEventListener('input', renderList);
 $('#lvAdd').onclick = () => $('#libFiles').click();
 $('#lvYtGo').onclick = () => { const u = $('#lvYt').value.trim(); if (/^https?:\/\//.test(u)) { ytDownload(u); $('#lvYt').value = ''; } else status('Incolla un link completo (https://…)', null); };
 
+$('#lvClean').onclick = () => { const pl = pls.scalette.find(x => x.id === curList); if (!pl) return; pl.brani = pl.brani.filter(b => lib.find(y => y.id === b.id)); plIdx = -1; sel.clear(); savePls(); renderList(); renderSide(); };
 let lvDelArm = false;
 $('#lvDel').onclick = () => { if (!lvDelArm) { lvDelArm = true; $('#lvDel').textContent = 'Conferma eliminazione'; setTimeout(() => { lvDelArm = false; $('#lvDel').textContent = 'Elimina scaletta'; }, 4000); return; } lvDelArm = false; $('#lvDel').textContent = 'Elimina scaletta'; pls.scalette = pls.scalette.filter(x => x.id !== curList); savePls(); curList = ''; showList(); };
 async function openQ(i) {

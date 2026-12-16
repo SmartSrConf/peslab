@@ -1,3 +1,3 @@
-Versione 2026.12.17.1
-- Colonne allargabili: trascina il bordo nell intestazione (Titolo, Artista, Scalette, Stato)
-- Doppio clic sul bordo per tornare alle larghezze iniziali
+Versione 2026.12.17.2
+- I brani non ancora scaricati da iCloud compaiono come "in arrivo da iCloud" invece di "brano eliminato"
+- Nelle scalette: pulsante "Togli i brani eliminati"

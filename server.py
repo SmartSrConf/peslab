@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.17.1"
+VERSION = "2026.12.17.2"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -262,8 +262,13 @@ def list_songs():
         if not os.path.isdir(d) or name.startswith("."):
             continue
         repair_conflicts(d)
-        inf = read_json(os.path.join(d, "info.json"))
+        ip = os.path.join(d, "info.json")
+        inf = read_json(ip)
         if not inf:
+            if dataless(ip) or not os.path.exists(ip):
+                # cartella sincronizzata ma scheda non ancora scaricata da iCloud: mostra un segnaposto
+                nice = re.sub(r"-[0-9a-f]{6}$", "", name).replace("-", " ").strip().capitalize()
+                out.append({"id": name, "title": nice, "status": "in arrivo da iCloud", "pending": True, "created": 0, "stems": []})
             continue
         sd = os.path.join(d, "stems")
         if os.path.isdir(sd) and name not in JOBS and (not inf.get("stems") or inf.get("status") != "pronto"):
