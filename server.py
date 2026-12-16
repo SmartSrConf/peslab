@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.17.2"
+VERSION = "2026.12.17.3"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -718,6 +718,58 @@ class H(BaseHTTPRequestHandler):
             self.send(500, {"errore": str(e)})
 
 
+# ---------- passaggio di consegne tra computer ----------
+STALE = 10 * 60   # un computer è considerato spento se non dà segni di vita da 10 minuti
+
+
+def hosts_dir():
+    d = os.path.join(LIB, ".computer")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def heartbeat():
+    me = socket.gethostname()
+    try:
+        write_json(os.path.join(hosts_dir(), slug(me) + ".json"), {"host": me, "t": time.time(), "versione": VERSION, "in_coda": len(JOBS)})
+    except Exception as e:
+        log("Heartbeat:", e)
+
+
+def host_alive(host):
+    """True = acceso, False = spento da più di STALE, None = non si sa (file non ancora arrivato da iCloud)."""
+    p = os.path.join(hosts_dir(), slug(host or "") + ".json")
+    if dataless(p):
+        ask_download(p); return None
+    hb = read_json(p)
+    if not hb:
+        return False if os.path.isdir(hosts_dir()) else None
+    return time.time() - hb.get("t", 0) < STALE
+
+
+def take_over():
+    """Prende in carico i brani lasciati a metà da un computer spento."""
+    me = socket.gethostname()
+    for s in list_songs():
+        if s.get("pending") or s["id"] in JOBS or s.get("host") in (None, me):
+            continue
+        st = s.get("status")
+        if st not in ("in coda", "separo", "scarico"):
+            continue
+        try:
+            age = time.time() - os.path.getmtime(info_path(s["id"]))
+        except OSError:
+            continue
+        if age < STALE or host_alive(s.get("host")) is not False:
+            continue
+        log("Prendo in carico", s.get("title"), "lasciato a metà da", s.get("host"))
+        set_info(s["id"], host=me, status="in coda")
+        if s.get("original"):
+            enqueue("separa", s["id"])
+        elif s.get("url"):
+            enqueue("youtube", s["id"], url=s["url"])
+
+
 def resume_pending():
     """Brani rimasti a metà (computer spento durante il lavoro) tornano in coda, solo se creati qui."""
     host = socket.gethostname()
@@ -755,9 +807,15 @@ def main():
     threading.Thread(target=worker, daemon=True).start()
 
     def watcher():
+        n = 0
         while True:
             try: import_loose_files()
             except Exception as e: log("Import:", e)
+            if n % 3 == 0: heartbeat()
+            if n % 6 == 5:
+                try: take_over()
+                except Exception as e: log("Passaggio di consegne:", e)
+            n += 1
             time.sleep(10)
     threading.Thread(target=watcher, daemon=True).start()
     def startup_jobs():
