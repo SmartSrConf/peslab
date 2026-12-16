@@ -1,2 +1,3 @@
-Versione 2026.12.16.9
-- Colonna Artista nell elenco dei brani
+Versione 2026.12.17
+- Colonna Scalette: per ogni brano vedi in quali scalette si trova ("nessuna" in arancione se non e in nessuna)
+- Colonne dell elenco allineate

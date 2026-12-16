@@ -60,14 +60,15 @@ body{padding-bottom:128px}
 .lvh h2{font-size:clamp(28px,4vw,44px)}.lvh .sp{flex:1}
 .lvh input{border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:42px;padding:0 12px;font-size:16px;min-width:14em}
 .tb{display:grid;gap:2px}
-.tr{display:grid;grid-template-columns:1.6em 2.2em minmax(0,1.4fr) minmax(0,1fr) 9em 4em 5em 4em auto;gap:12px;align-items:center;padding:8px 10px;border-radius:10px;cursor:pointer}
+.tr{display:grid;grid-template-columns:1.6rem 2.2rem minmax(0,1fr) 10rem 10rem 8rem 3.5rem 4.5rem 3.5rem 11rem;gap:12px;align-items:center;padding:8px 10px;border-radius:10px;cursor:pointer}
 .tr:hover{background:var(--panel)}.tr.cur{background:var(--panel);box-shadow:inset 3px 0 0 var(--acc)}
 .tr.hd{cursor:default;color:var(--mute);font-size:13px;border-bottom:1px solid var(--line);border-radius:0}.tr.hd:hover{background:none}
 .tr .n{color:var(--mute);font-variant-numeric:tabular-nums}.tr b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tr .m{color:var(--mute);font-size:14px;font-variant-numeric:tabular-nums}.tr .ok{color:var(--other)}.tr .err{color:var(--acc)}
-.tr .act{display:flex;gap:4px}.tr input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc);cursor:pointer}
+.tr .act{display:flex;gap:4px;justify-content:flex-end}.tr input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc);cursor:pointer}
 #selBar{position:sticky;top:0;z-index:2;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:color-mix(in srgb,var(--acc) 18%,var(--panel));border:1px solid var(--acc);border-radius:12px;padding:8px 12px}#selBar[hidden]{display:none}.tr .act button{min-height:34px;font-size:13px;padding:0 9px}
-@media(max-width:900px){.tr{grid-template-columns:1.6em 2em minmax(0,1fr) auto}.tr .ar{display:none}.tr .m,.tr .stt2{display:none}}
+@media(max-width:1200px){.tr{grid-template-columns:1.6rem 2.2rem minmax(0,1fr) 9rem 9rem 8rem 11rem}.tr .m:not(.ar):not(.sc):not(.stt2){display:none}.tr.hd span.m{display:none}}
+@media(max-width:900px){.tr{grid-template-columns:1.6rem 2rem minmax(0,1fr) 11rem}.tr .ar,.tr .sc{display:none}.tr .m,.tr .stt2{display:none}}
 #playerView{padding:12px clamp(10px,2.5vw,28px) 20px;display:grid;gap:14px;align-content:start}
 .ptop{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.ptop h2{font-size:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tabs{flex:none;display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px;z-index:3;box-shadow:0 6px 24px #0004}
@@ -1600,16 +1601,18 @@ function renderList() {
   $('#lvTools').hidden = !!pl; $('#lvPlTools').hidden = !pl; $('#lvRenBtn').hidden = !pl; $('#plAddBox').hidden = !pl; $('#lvSearch').hidden = !!pl;
   const rows = pl ? pl.brani.map((b, i) => ({ i, b, x: lib.find(y => y.id === b.id) })) : lib.map((x, i) => ({ i, x }));
   $('#lvCount').textContent = rows.length + ' brani';
+  const inPl = new Map();
+  for (const p of pls.scalette) for (const b of p.brani) { const a = inPl.get(b.id) || []; if (!a.includes(p.nome)) a.push(p.nome); inPl.set(b.id, a); }
   const vis = rows.filter(r => !q || (r.x && ((r.x.title || '') + ' ' + (r.x.artist || '')).toLowerCase().includes(q)));
   const allOn = vis.length && vis.every(r => sel.has(pl ? 'i' + r.i : r.x && r.x.id));
-  let h = `<div class="tr hd"><input type="checkbox" id="selAll" aria-label="Seleziona tutti"${allOn ? ' checked' : ''}><span>#</span><span>Titolo</span><span class="ar">Artista</span><span class="stt2">Stato</span><span class="m">BPM</span><span class="m">Tonalità</span><span class="m">Durata</span><span></span></div>`;
+  let h = `<div class="tr hd"><input type="checkbox" id="selAll" aria-label="Seleziona tutti"${allOn ? ' checked' : ''}><span>#</span><span>Titolo</span><span class="ar">Artista</span><span class="sc">Scalette</span><span class="stt2">Stato</span><span class="m">BPM</span><span class="m">Tonalità</span><span class="m">Durata</span><span></span></div>`;
   h += rows.filter(r => !q || (r.x && ((r.x.title || '') + ' ' + (r.x.artist || '')).toLowerCase().includes(q))).map(({ i, b, x }) => {
     const [t, c] = stLabel(x), semi = b ? b.semi || 0 : 0, tempo = b ? b.tempo || 1 : 1;
     const bpm = x && x.bpm ? Math.round(x.bpm * tempo) : '–', key = x && x.key ? keyLabel(x.key, semi) : '–', dur = x && x.dur ? fmt0(x.dur) : '–';
     const act = pl ? `<button data-addto="${esc(b.id)}" title="Aggiungi anche a un’altra scaletta">+</button><button data-pl="su" data-i="${i}" aria-label="Sposta su">▲</button><button data-pl="giu" data-i="${i}" aria-label="Sposta giù">▼</button><button data-pl="via" data-i="${i}" aria-label="Togli">✕</button>`
       : `<button data-addto="${esc(x.id)}">+ Scaletta</button><button data-del="${esc(x.id)}">${delArm === x.id ? 'Conferma' : 'Elimina'}</button>`;
     const sk = pl ? 'i' + i : (x && x.id);
-    return `<div class="tr${song && x && song.sid === x.id ? ' cur' : ''}" data-r="${i}"><input type="checkbox" data-sel="${esc(sk)}" aria-label="Seleziona"${sel.has(sk) ? ' checked' : ''}><span class="n">${i + 1}</span><b>${esc(x ? x.title : '(brano eliminato)')}</b><span class="ar m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x && x.artist || '–')}</span><span class="stt2 m ${c}">${t}</span><span class="m">${bpm}</span><span class="m">${key}${semi ? ' <small>(' + (semi > 0 ? '+' : '') + semi + ')</small>' : ''}</span><span class="m">${dur}</span><span class="act">${act}</span></div>`;
+    return `<div class="tr${song && x && song.sid === x.id ? ' cur' : ''}" data-r="${i}"><input type="checkbox" data-sel="${esc(sk)}" aria-label="Seleziona"${sel.has(sk) ? ' checked' : ''}><span class="n">${i + 1}</span><b>${esc(x ? x.title : '(brano eliminato)')}</b><span class="ar m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x && x.artist || '–')}</span><span class="sc m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc((x && inPl.get(x.id) || []).join(', '))}">${x && inPl.get(x.id) ? esc(inPl.get(x.id).join(', ')) : '<span style="color:var(--acc)">nessuna</span>'}</span><span class="stt2 m ${c}">${t}</span><span class="m">${bpm}</span><span class="m">${key}${semi ? ' <small>(' + (semi > 0 ? '+' : '') + semi + ')</small>' : ''}</span><span class="m">${dur}</span><span class="act">${act}</span></div>`;
   }).join('');
   if (!rows.length) h += `<div class="muted" style="padding:16px">${pl ? 'Scaletta vuota: apri «Tutti i brani» e usa «+ Scaletta».' : 'Archivio vuoto: aggiungi i vostri MP3 o un link YouTube.'}</div>`;
   $('#lvTable').innerHTML = h;
