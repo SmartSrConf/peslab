@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.17.22"
+VERSION = "2026.12.17.23"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -37,7 +37,7 @@ def log(*a):
 def load_cfg():
     cfg = dict(DEFAULT_CFG)
     try:
-        with open(CFG_PATH, encoding="utf-8") as f:
+        with open(CFG_PATH, encoding="utf-8-sig") as f:   # -sig: il Blocco note di Windows aggiunge il BOM
             cfg.update(json.load(f))
     except FileNotFoundError:
         with open(CFG_PATH, "w", encoding="utf-8") as f:
@@ -797,7 +797,7 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, f.read(), MIME[".html"])
             if p == ["api", "stato"]:
                 return self.send(200, {"peslab": True, "versione": VERSION, "archivio": LIB, "porta": CFG["porta"], "indirizzi": [f"http://{i}:{CFG['porta']}" for i in lan_ips()],
-                                       "dispositivo": device(), "in_coda": Q.qsize()})
+                                       "dispositivo": device(), "in_coda": Q.qsize(), "internet": bool((CFG.get("separazione_cloud") or "").strip())})
             if p == ["api", "scalette"]:
                 repair_conflicts(LIB)
                 sp = os.path.join(LIB, "scalette.json")
@@ -954,7 +954,7 @@ def hosts_dir():
 def heartbeat():
     me = socket.gethostname()
     try:
-        write_json(os.path.join(hosts_dir(), slug(me) + ".json"), {"host": me, "t": time.time(), "versione": VERSION, "in_coda": len(JOBS)})
+        write_json(os.path.join(hosts_dir(), slug(me) + ".json"), {"host": me, "t": time.time(), "versione": VERSION, "in_coda": len(JOBS), "internet": bool((CFG.get("separazione_cloud") or "").strip())})
     except Exception as e:
         log("Heartbeat:", e)
 

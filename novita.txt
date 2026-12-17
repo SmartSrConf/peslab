@@ -1,3 +1,6 @@
+Versione 2026.12.17.23
+- config.json salvato con il Blocco note ora viene letto correttamente (codice per la separazione su Internet)
+
 Versione 2026.12.17.22
 - Separazione su Internet (Replicate) se in config.json c'è il codice "separazione_cloud"; se non va, separa sul computer
 - Un link YouTube già in archivio non viene più scaricato due volte
