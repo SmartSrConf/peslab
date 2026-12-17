@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.17.26"
+VERSION = "2026.12.17.27"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -614,9 +614,30 @@ def cloud_separate(sid, orig, tmp, tok, model):
         pr = _rep(tok, "GET", pr["urls"]["get"])
     if pr["status"] != "succeeded":
         raise RuntimeError(str(pr.get("error") or pr["status"])[:300])
-    out = pr.get("output") or {}
-    if isinstance(out, list):
-        out = {os.path.splitext(os.path.basename(u.split("?")[0]))[0]: u for u in out}
+    raw_out = pr.get("output")
+    pairs = []
+    def walk(o, key=""):
+        if isinstance(o, str) and o.startswith("http"):
+            pairs.append((key, o))
+        elif isinstance(o, dict):
+            for k, v in o.items():
+                walk(v, str(k))
+        elif isinstance(o, list):
+            for v in o:
+                walk(v, key)
+    walk(raw_out)
+    out = {}
+    for key, u in pairs:
+        base = os.path.splitext(os.path.basename(u.split("?")[0]))[0].lower()
+        for cand in (key.lower(), base):
+            if cand.startswith("no_"):
+                continue
+            hit = next((n for n in STEM_ORDER if n == cand or cand.endswith(n) or cand.startswith(n)), None)
+            if hit and hit not in out:
+                out[hit] = u
+                break
+    if not out:
+        raise RuntimeError("nessuna traccia ricevuta: " + json.dumps(raw_out)[:300])
     sd = os.path.join(song_dir(sid), "stems")
     os.makedirs(sd, exist_ok=True)
     got = {}
