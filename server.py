@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.17.20"
+VERSION = "2026.12.17.21"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -433,7 +433,12 @@ def worker():
     while True:
         prio, _, kind, sid, kw = Q.get()
         try:
+            cur = get_info(sid) or {}
+            if kind == "separa" and cur.get("host") not in (None, socket.gethostname()):
+                log("Salto", cur.get("title"), ": lo sta lavorando", cur.get("host"))
+                JOBS.pop(sid, None); Q.task_done(); continue
             if kind == "separa":
+                set_info(sid, host=socket.gethostname())
                 do_separate(sid)
                 if CFG.get("trascrivi_testi_automaticamente"): safe_lyrics(sid, True)
             elif kind == "testi":
@@ -877,6 +882,29 @@ def host_alive(host):
     return time.time() - hb.get("t", 0) < STALE
 
 
+def help_others():
+    """Computer libero: prende un brano in coda di un altro computer, così lavorano in due."""
+    me = socket.gethostname()
+    if JOBS or not Q.empty():
+        return
+    cand = []
+    for s in list_songs():
+        if s.get("pending") or s.get("status") != "in coda" or s.get("host") in (None, me) or not s.get("original"):
+            continue
+        try:
+            age = time.time() - os.path.getmtime(info_path(s["id"]))
+        except OSError:
+            continue
+        if age > 120:
+            cand.append(s)
+    if not cand:
+        return
+    s = sorted(cand, key=lambda x: x.get("created") or 0)[0]
+    log("Aiuto", s.get("host"), ": prendo", s.get("title"))
+    set_info(s["id"], host=me)
+    enqueue("separa", s["id"], prio=0)
+
+
 def take_over():
     """Prende in carico i brani lasciati a metà da un computer spento."""
     me = socket.gethostname()
@@ -948,6 +976,9 @@ def main():
             if n % 6 == 5:
                 try: take_over()
                 except Exception as e: log("Passaggio di consegne:", e)
+            if n % 3 == 1:
+                try: help_others()
+                except Exception as e: log("Aiuto:", e)
             n += 1
             time.sleep(10)
     threading.Thread(target=watcher, daemon=True).start()

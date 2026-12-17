@@ -1,3 +1,2 @@
-Versione 2026.12.17.20
-- Pulsante "Titolo da YouTube": per i brani selezionati rilegge da YouTube il titolo vero della canzone e l autore
-- Tolte anche scritte come (Videoclip Ufficiale) e (Official Lyric Video)
+Versione 2026.12.17.21
+- Lavoro di squadra: un computer libero prende i brani in coda degli altri computer, cosi lavorano in parallelo
