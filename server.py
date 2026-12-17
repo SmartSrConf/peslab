@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.17.28"
+VERSION = "2026.12.17.29"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -715,23 +715,27 @@ def do_lyrics(sid, auto):
     if not os.path.exists(src):
         src = os.path.join(d, inf["original"])
     job_update(sid, "trascrivo il testo (IA)", 0)
-    from faster_whisper import WhisperModel
-    if _whisper is None:
-        cuda = device() == "cuda"
-        _whisper = WhisperModel(CFG.get("modello_testi", "small"), device="cuda" if cuda else "cpu",
-                                compute_type="float16" if cuda else "int8")
-    segs, info = _whisper.transcribe(src, vad_filter=True, beam_size=5, word_timestamps=True)
-    lines = []
-    for s in segs:
-        t = s.text.strip()
-        if t:
-            ws = [[round(w.start, 2), round(w.end, 2), w.word.strip()] for w in (getattr(s, "words", None) or []) if w.word.strip()]
-            line = {"t": round(ws[0][0] if ws else s.start, 2), "e": round(ws[-1][1] if ws else s.end, 2), "s": t}
-            if ws: line["w"] = ws
-            lines.append(line)
-        if info.duration:
-            job_update(sid, progress=min(1, s.end / info.duration))
-    write_json(lp, {"lines": lines, "auto": True, "lingua": info.language})
+    # la trascrizione gira in un processo separato: se si blocca o va in crash
+    # (succede su alcuni Mac Intel) PesLab resta acceso
+    out = os.path.join(tempfile.gettempdir(), "peslab-testo-%s.json" % uuid.uuid4().hex[:8])
+    cmd = [sys.executable, os.path.abspath(__file__), "--trascrivi", src, out, CFG.get("modello_testi", "small"), device()]
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    tail = []
+    for ln in p.stdout:
+        ln = ln.strip()
+        if ln.startswith("PROGRESSO "):
+            try: job_update(sid, progress=float(ln.split()[1]))
+            except ValueError: pass
+        elif ln:
+            tail = (tail + [ln])[-5:]
+    p.wait()
+    if p.returncode != 0 or not os.path.exists(out):
+        raise RuntimeError("trascrizione non riuscita (codice %s) %s" % (p.returncode, " | ".join(tail))[:300])
+    with open(out, encoding="utf-8") as f:
+        res = json.load(f)
+    os.remove(out)
+    lines, lang = res["lines"], res.get("lingua")
+    write_json(lp, {"lines": lines, "auto": True, "lingua": lang})
     log("Testo trascritto:", inf.get("title"), len(lines), "righe")
 
 
@@ -1094,8 +1098,30 @@ def setup_models():
     log("Dispositivo per l'IA:", device())
 
 
+def transcribe_child(src, out, model, dev):
+    from faster_whisper import WhisperModel
+    cuda = dev == "cuda"
+    w = WhisperModel(model, device="cuda" if cuda else "cpu", compute_type="float16" if cuda else "int8",
+                     cpu_threads=max(1, min(4, (os.cpu_count() or 2) // 2)))
+    segs, info = w.transcribe(src, vad_filter=True, beam_size=5, word_timestamps=True)
+    lines = []
+    for s in segs:
+        t = s.text.strip()
+        if t:
+            ws = [[round(x.start, 2), round(x.end, 2), x.word.strip()] for x in (getattr(s, "words", None) or []) if x.word.strip()]
+            line = {"t": round(ws[0][0] if ws else s.start, 2), "e": round(ws[-1][1] if ws else s.end, 2), "s": t}
+            if ws: line["w"] = ws
+            lines.append(line)
+        if info.duration:
+            print("PROGRESSO %.3f" % min(1, s.end / info.duration), flush=True)
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump({"lines": lines, "lingua": info.language}, f, ensure_ascii=False)
+
+
 def main():
     global LIB
+    if len(sys.argv) == 6 and sys.argv[1] == "--trascrivi":
+        transcribe_child(*sys.argv[2:6]); return
     ap = argparse.ArgumentParser()
     ap.add_argument("--setup", action="store_true", help="scarica i modelli e termina")
     ap.add_argument("--no-browser", action="store_true")

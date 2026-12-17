@@ -1,4 +1,7 @@
-Versione 2026.12.17.28
+Versione 2026.12.17.29
+- La trascrizione dei testi gira a parte: se va in crash PesLab resta acceso
+- Corretta la percentuale della separazione su Internet
+
 - Diagnostica della separazione su Internet
 
 Versione 2026.12.17.23
