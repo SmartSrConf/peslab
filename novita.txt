@@ -1,3 +1,6 @@
+Versione 2026.12.17.24
+- Diagnostica della separazione su Internet
+
 Versione 2026.12.17.23
 - config.json salvato con il Blocco note ora viene letto correttamente (codice per la separazione su Internet)
 

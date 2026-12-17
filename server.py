@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.17.23"
+VERSION = "2026.12.17.24"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -522,7 +522,10 @@ def do_separate(sid):
                 log("Separato su Internet:", inf.get("title"), stems)
                 return
             except Exception as e:
-                log("Separazione su Internet non riuscita, passo al computer:", str(e)[:300])
+                global CLOUD_ERR
+                CLOUD_ERR = time.strftime("%H:%M ") + type(e).__name__ + ": " + str(e)[:400]
+                log("Separazione su Internet non riuscita, passo al computer:", CLOUD_ERR)
+                traceback.print_exc()
         dev = device()
         ok = run_demucs(sid, wav, tmp, model, dev)
         if not ok and dev != "cpu":
@@ -548,6 +551,7 @@ def yt_vid(url):
     return m.group(1) if m else None
 
 
+CLOUD_ERR = None
 REPLICATE = "https://api.replicate.com/v1"
 REPLICATE_MODEL = "ryan5453/demucs"
 
@@ -797,7 +801,7 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, f.read(), MIME[".html"])
             if p == ["api", "stato"]:
                 return self.send(200, {"peslab": True, "versione": VERSION, "archivio": LIB, "porta": CFG["porta"], "indirizzi": [f"http://{i}:{CFG['porta']}" for i in lan_ips()],
-                                       "dispositivo": device(), "in_coda": Q.qsize(), "internet": bool((CFG.get("separazione_cloud") or "").strip())})
+                                       "dispositivo": device(), "in_coda": Q.qsize(), "internet": bool((CFG.get("separazione_cloud") or "").strip()), "errore_internet": CLOUD_ERR})
             if p == ["api", "scalette"]:
                 repair_conflicts(LIB)
                 sp = os.path.join(LIB, "scalette.json")
@@ -954,7 +958,7 @@ def hosts_dir():
 def heartbeat():
     me = socket.gethostname()
     try:
-        write_json(os.path.join(hosts_dir(), slug(me) + ".json"), {"host": me, "t": time.time(), "versione": VERSION, "in_coda": len(JOBS), "internet": bool((CFG.get("separazione_cloud") or "").strip())})
+        write_json(os.path.join(hosts_dir(), slug(me) + ".json"), {"host": me, "t": time.time(), "versione": VERSION, "in_coda": len(JOBS), "internet": bool((CFG.get("separazione_cloud") or "").strip()), "errore_internet": CLOUD_ERR})
     except Exception as e:
         log("Heartbeat:", e)
 
