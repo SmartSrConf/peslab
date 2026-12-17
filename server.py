@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.17.16"
+VERSION = "2026.12.17.17"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -68,7 +68,9 @@ def library_dir(cfg):
 CFG = load_cfg()
 LIB = None
 JOBS = {}            # id -> {"fase", "progress", "msg"} (solo in memoria, non sincronizzato)
-Q = queue.Queue()
+Q = queue.PriorityQueue()   # 0 = richiesto da voi, 1 = lavori di fondo (riparazioni, riprese)
+YQ = queue.Queue()          # download da YouTube: corsia separata, non aspettano le separazioni
+_qn = [0]
 LOCK = threading.Lock()
 _device = None
 
@@ -306,7 +308,7 @@ def _repair_info(name, d, inf):
     write_json(os.path.join(d, "info.json"), new)
     log("Scheda riparata:", title, "-", artist or "(senza autore)")
     if len(stems) < 4:
-        enqueue("separa", name)
+        enqueue("separa", name, prio=1)
     return new
 
 
@@ -391,11 +393,33 @@ def import_loose_files():
 
 
 # ---------- lavori ----------
-def enqueue(kind, sid, **kw):
+def enqueue(kind, sid, prio=0, **kw):
     if sid in JOBS and kind != "testi":
         return                          # già in coda: niente lavori doppi
     JOBS[sid] = {"fase": "in coda", "progress": 0, "tipo": kind}
-    Q.put((kind, sid, kw))
+    if kind == "youtube":
+        YQ.put((sid, kw))
+    else:
+        _qn[0] += 1
+        Q.put((prio, _qn[0], kind, sid, kw))
+
+
+def yt_worker():
+    while True:
+        sid, kw = YQ.get()
+        try:
+            do_youtube(sid, kw["url"])
+            JOBS.pop(sid, None)
+            enqueue("separa", sid, prio=0)
+        except Exception as e:
+            traceback.print_exc()
+            msg = str(e)
+            if "Sign in" in msg or "confirm" in msg.lower(): msg = "YouTube ha bloccato il download di questo video (richiede accesso)."
+            elif "Unsupported URL" in msg or "is not a valid URL" in msg: msg = "Link non valido."
+            try: set_info(sid, status="errore", error=msg[:400])
+            except Exception: pass
+            JOBS.pop(sid, None)
+        YQ.task_done()
 
 
 def job_update(sid, fase=None, progress=None, msg=None):
@@ -407,13 +431,9 @@ def job_update(sid, fase=None, progress=None, msg=None):
 
 def worker():
     while True:
-        kind, sid, kw = Q.get()
+        prio, _, kind, sid, kw = Q.get()
         try:
-            if kind == "youtube":
-                do_youtube(sid, kw["url"])
-                do_separate(sid)
-                if CFG.get("trascrivi_testi_automaticamente"): safe_lyrics(sid, True)
-            elif kind == "separa":
+            if kind == "separa":
                 do_separate(sid)
                 if CFG.get("trascrivi_testi_automaticamente"): safe_lyrics(sid, True)
             elif kind == "testi":
@@ -849,7 +869,7 @@ def take_over():
         log("Prendo in carico", s.get("title"), "lasciato a metà da", s.get("host"))
         set_info(s["id"], host=me, status="in coda")
         if s.get("original"):
-            enqueue("separa", s["id"])
+            enqueue("separa", s["id"], prio=1)
         elif s.get("url"):
             enqueue("youtube", s["id"], url=s["url"])
 
@@ -861,7 +881,7 @@ def resume_pending():
         if s.get("host") != host:
             continue
         if s.get("status") in ("in coda", "separo") and s.get("original"):
-            enqueue("separa", s["id"])
+            enqueue("separa", s["id"], prio=1)
         elif s.get("status") in ("in coda", "scarico") and s.get("url"):
             enqueue("youtube", s["id"], url=s["url"])
 
@@ -889,6 +909,7 @@ def main():
         setup_models(); return
     LIB = library_dir(CFG)
     threading.Thread(target=worker, daemon=True).start()
+    threading.Thread(target=yt_worker, daemon=True).start()
 
     def watcher():
         n = 0

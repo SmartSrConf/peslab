@@ -1,3 +1,4 @@
-Versione 2026.12.17.16
-- Scalette in ordine alfabetico nella colonna di sinistra
-- Campo "Cerca scaletta" sopra l elenco delle scalette
+Versione 2026.12.17.17
+- I download da YouTube partono subito, senza aspettare le separazioni in corso
+- I brani che aggiungete passano davanti ai lavori di fondo (riparazioni, riprese)
+- Messaggi di errore piu chiari quando YouTube blocca un video
