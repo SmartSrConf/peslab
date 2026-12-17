@@ -102,12 +102,12 @@ body{padding-bottom:128px}
   <div id="mainCol">
     <section id="listView" hidden>
       <div class="lvh"><div><div class="muted small" id="lvKind">Archivio</div><div class="row" style="flex-wrap:nowrap"><h2 id="lvTitle">Tutti i brani</h2><button id="lvRenBtn" hidden title="Rinomina scaletta" aria-label="Rinomina scaletta">✎ Rinomina</button></div><div class="muted small" id="lvCount"></div></div><span class="sp"></span>
-        <div class="row" id="lvTools"><button id="lvByArtist" title="Mette ogni brano nella scaletta del suo autore">Scalette per autore</button><button id="lvAdd">+ Aggiungi brani</button><input id="lvYt" type="url" placeholder="Link YouTube" aria-label="Link YouTube"><button id="lvYtGo">Scarica</button></div>
+        <div class="row" id="lvTools"><button id="lvNorm" title="Pulisce titoli e autori">Normalizza nomi</button><button id="lvByArtist" title="Mette ogni brano nella scaletta del suo autore">Scalette per autore</button><button id="lvAdd">+ Aggiungi brani</button><input id="lvYt" type="url" placeholder="Link YouTube" aria-label="Link YouTube"><button id="lvYtGo">Scarica</button></div>
         <div class="row" id="lvPlTools" hidden><button id="lvClean" hidden>Togli i brani eliminati</button><button id="lvDel">Elimina scaletta</button></div>
       </div>
       <input id="lvSearch" type="search" placeholder="Cerca" aria-label="Cerca" style="border:1px solid var(--line);background:var(--panel);border-radius:10px;min-height:42px;padding:0 12px;font-size:16px">
       <div id="plAddBox" hidden style="position:relative"><input id="plFind" type="search" placeholder="Cerca un brano dell’archivio da aggiungere a questa scaletta" aria-label="Cerca brani da aggiungere" style="width:100%;border:1px solid var(--acc);background:var(--panel);border-radius:10px;min-height:46px;padding:0 12px;font-size:16px"><div id="plFindRes" class="tb" style="margin-top:4px"></div></div>
-      <div id="selBar" hidden><b id="selN"></b><span style="flex:1"></span><button id="selAdd">Aggiungi a scaletta…</button><button id="selSetArt">Imposta autore…</button><button id="selArt">Scalette per autore</button><button id="selRem" hidden>Togli dalla scaletta</button><button id="selDel">Elimina dall’archivio</button><button id="selClr">Annulla selezione</button></div>
+      <div id="selBar" hidden><b id="selN"></b><span style="flex:1"></span><button id="selAdd">Aggiungi a scaletta…</button><button id="selNorm">Normalizza nomi</button><button id="selSetArt">Imposta autore…</button><button id="selArt">Scalette per autore</button><button id="selRem" hidden>Togli dalla scaletta</button><button id="selDel">Elimina dall’archivio</button><button id="selClr">Annulla selezione</button></div>
       <div class="tb" id="lvTable"></div>
     </section>
     <section id="playerView">
@@ -1723,6 +1723,65 @@ function byArtist(ids) {
 }
 $('#lvByArtist').onclick = () => byArtist(lib.map(x => x.id));
 $('#selArt').onclick = () => byArtist(selIds());
+// ---------- normalizzazione dei nomi ----------
+const JUNKW = 'ezmp3|official|ufficiale|videoclip|lyrics?|testo|audio|video|visualizer|remaster(?:ed)?|hd|hq|4k|karaoke|cover by|full album';
+function normName(x, known) {
+  let t = (x.title || ''), a = (x.artist || '').trim();
+  t = t.replace(/\s*[\[(]\s*[A-Za-z0-9_-]{11}\s*[\])]/g, ' ').replace(/_/g, ' ');   // codice video YouTube
+  t = t.replace(new RegExp('\\s*[\\[(][^\\])]*?(?:' + JUNKW + ')[^\\])]*[\\])]', 'gi'), ' ');
+  t = t.replace(/\s*[\[(]\s*[A-Za-z0-9_-]{11}\s*[\])]/g, ' ');                 // codice video YouTube
+  t = t.replace(/\s*\[\s*\]|\s*\(\s*\)/g, ' ');
+  for (let k = 0; k < 3; k++) t = t.replace(/[\s\-–|]+(?:con testo|testo|lyrics|official (?:music )?video|official audio|video ufficiale|videoclip ufficiale|ezmp3\.cc|hd|hq)\s*$/i, '');
+  t = t.replace(/^\s*\(tab\)\s*/i, '');
+  t = t.replace(/^\s*n\s*[°º'’.]?\s*\d{1,3}\s*[-–._)]*\s*/i, '');                // N' 05 ...
+  t = t.replace(/^\s*0\d\s*[-–._)]*\s*/, '');                                  // 05 ...
+  t = t.replace(/^\s*\d{1,2}\s*[-–.)]\s+/, '');                                // 12 - ... / 12. ...
+  const nm = t.match(/^\s*\d{1,2}\s+(.+?)\s+[-–—]\s/);                          // 10 Autore - Titolo (autore noto)
+  if (nm && known.some(k => artKey(k) === artKey(nm[1]))) t = t.replace(/^\s*\d{1,2}\s+/, '');
+  const m = t.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+  if (m) {
+    const L = m[1].trim(), R = m[2].trim(), ak = artKey(a);
+    if (!a) { a = L; t = R; }
+    else if (artKey(L) === ak) t = R;
+    else if (artKey(R) === ak) t = L;
+  }
+  t = t.replace(/\s{2,}/g, ' ').trim();
+  const low = t.toLowerCase();
+  for (const kn of known) {
+    const kl = kn.toLowerCase(); if (kl.length < 3 || kl === low) continue;
+    if (low.startsWith(kl + ' ')) { t = t.slice(kn.length).trim(); if (!a) a = kn; break; }
+    if (low.endsWith(' ' + kl)) { t = t.slice(0, t.length - kn.length).trim(); if (!a) a = kn; break; }
+  }
+  a = a.replace(/\s*-\s*topic$/i, '').replace(/vevo$/i, '').replace(/\s+official$/i, '').trim();
+  t = t.replace(/\s{2,}/g, ' ').replace(/^[\s\-–|.,]+|[\s\-–|,]+$/g, '').trim();
+  if (t && t === t.toLowerCase()) t = t[0].toUpperCase() + t.slice(1);
+  if (a && a === a.toLowerCase()) a = a.replace(/\b\p{L}/gu, c => c.toUpperCase());
+  return { title: t || x.title, artist: a };
+}
+function normalize(ids) {
+  const known = [...new Set(lib.map(x => (x.artist || '').trim()).filter(Boolean))].sort((p, q) => q.length - p.length);
+  const ch = [];
+  for (const id of ids) {
+    const x = lib.find(y => y.id === id); if (!x || x.pending) continue;
+    const n = normName(x, known);
+    if (n.title !== (x.title || '') || n.artist !== (x.artist || '')) ch.push({ id, x, n });
+  }
+  if (!ch.length) { modal('Normalizza nomi', '<div class="muted">Tutti i nomi sono già in ordine.</div>', () => {}); return; }
+  const row = (c, i) => `<label style="display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;align-items:start;padding:6px 0;border-bottom:1px solid var(--line)"><input type="checkbox" data-n="${i}" checked style="width:20px;height:20px;accent-color:var(--acc)"><span style="display:grid;gap:2px;font-size:14px"><span class="muted" style="text-decoration:line-through">${esc(c.x.title)}${c.x.artist ? ' · ' + esc(c.x.artist) : ''}</span><span><b>${esc(c.n.title)}</b>${c.n.artist ? ' · <span style="color:var(--acc)">' + esc(c.n.artist) + '</span>' : ' · <span class="muted">senza autore</span>'}</span></span></label>`;
+  modal('Normalizza nomi · ' + ch.length + ' da sistemare', `<div class="muted small">Controlla le proposte e togli la spunta a quelle che non ti convincono.</div><div style="max-height:46vh;overflow:auto">${ch.map(row).join('')}</div><button id="nrmGo" class="on" style="min-height:46px">Applica</button>`, async e => {
+    if (!e.target.closest('#nrmGo')) return;
+    const pick = [...$('#mdBody').querySelectorAll('[data-n]')].filter(c => c.checked).map(c => ch[+c.dataset.n]);
+    $('#mdBody').innerHTML = '<div>Salvo… 0/' + pick.length + '</div>'; let k = 0;
+    for (const c of pick) {
+      await fetch('api/brano/' + encodeURIComponent(c.id), { method: 'PUT', body: JSON.stringify({ title: c.n.title, artist: c.n.artist }) }).catch(() => {});
+      c.x.title = c.n.title; c.x.artist = c.n.artist; if (song && song.sid === c.id) { song.name = c.n.title; song.artist = c.n.artist; song.barKey = ''; }
+      $('#mdBody').innerHTML = '<div>Salvo… ' + (++k) + '/' + pick.length + '</div>';
+    }
+    closeModal(); sel.clear(); renderList(); renderSide(); refreshLib(); status(pick.length + ' nomi sistemati.', null);
+  });
+}
+$('#lvNorm').onclick = () => normalize(lib.map(x => x.id));
+$('#selNorm').onclick = () => normalize(selIds());
 $('#selSetArt').onclick = () => {
   const ids = [...new Set(selIds())].filter(id => { const x = lib.find(y => y.id === id); return x && !x.pending; }); if (!ids.length) return;
   const known = [...new Set(lib.map(x => (x.artist || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
