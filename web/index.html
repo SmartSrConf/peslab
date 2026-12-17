@@ -1570,7 +1570,7 @@ function renderSide() {
   el.innerHTML = h;
 }
 $('#side').addEventListener('click', e => {
-  const l = e.target.closest('[data-l]'); if (l) { sel.clear(); curList = l.dataset.l; curPl = curList || curPl; showList(); return; }
+  const l = e.target.closest('[data-l]'); if (l) { sel.clear(); $('#lvSearch').value = ''; curList = l.dataset.l; curPl = curList || curPl; showList(); return; }
   const q = e.target.closest('[data-q]'); if (q) { openQ(+q.dataset.q); return; }
   if (e.target.closest('#sideBack')) { showList(); return; }
   if (e.target.closest('#sideNewGo')) { const n = $('#sideNew').value.trim() || 'Scaletta ' + (pls.scalette.length + 1); const pl = { id: 's' + Date.now().toString(36), nome: n, brani: [] }; pls.scalette.push(pl); savePls(); curList = pl.id; curPl = pl.id; showList(); }
@@ -1604,7 +1604,7 @@ $('#side').addEventListener('click', e => { if (e.target.closest('#svcBtn')) svc
 $('#side').addEventListener('dblclick', e => { const l = e.target.closest('[data-l]'); if (l && l.dataset.l) { curList = l.dataset.l; showList(); renamePlaylist(); } });
 $('#side').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'sideNew') { e.preventDefault(); $('#sideNewGo').click(); } });
 function renderList() {
-  const pl = curList && pls.scalette.find(x => x.id === curList), q = $('#lvSearch').value.trim().toLowerCase();
+  const pl = curList && pls.scalette.find(x => x.id === curList), q = pl ? '' : $('#lvSearch').value.trim().toLowerCase();
   $('#lvKind').textContent = pl ? 'Scaletta' : 'Archivio'; $('#lvTitle').textContent = pl ? pl.nome : 'Tutti i brani';
   const miss = pl ? pl.brani.filter(b => !lib.find(y => y.id === b.id)).length : 0;
   $('#lvClean').hidden = !miss; $('#lvClean').textContent = 'Togli i brani eliminati (' + miss + ')';
@@ -1897,7 +1897,7 @@ $('#lvTable').addEventListener('click', async e => {
   const cb = e.target.closest('[data-sel]');
   if (cb) { e.stopPropagation(); if (cb.checked) sel.add(cb.dataset.sel); else sel.delete(cb.dataset.sel); renderList(); return; }
   if (e.target.id === 'selAll') {
-    const pl = curList && pls.scalette.find(x => x.id === curList), q = $('#lvSearch').value.trim().toLowerCase();
+    const pl = curList && pls.scalette.find(x => x.id === curList), q = pl ? '' : $('#lvSearch').value.trim().toLowerCase();
     const keys = pl ? pl.brani.map((b, i) => 'i' + i) : lib.filter(x => !q || ((x.title || '') + ' ' + (x.artist || '')).toLowerCase().includes(q)).map(x => x.id);
     if (e.target.checked) keys.forEach(k => sel.add(k)); else keys.forEach(k => sel.delete(k));
     renderList(); return;

@@ -1,3 +1,2 @@
-Versione 2026.12.17.13
-- Niente piu lavori doppi: un brano non viene separato due volte
-- "Normalizza nomi" toglie anche "ezmp3cc" scritto senza punto
+Versione 2026.12.17.14
+- Corretto: aprendo una scaletta dopo aver cercato in "Tutti i brani" l elenco risultava vuoto
