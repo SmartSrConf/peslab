@@ -1,4 +1,4 @@
-Versione 2026.12.17.11
-- Pulsante "Cerca doppioni": trova i brani uguali (stesso titolo e autore, durata simile) anche se il nome del file e scritto diversamente
-- Tiene la copia migliore, elimina le altre e nelle scalette le sostituisce con quella tenuta
-- Le versioni con durata molto diversa (es. live) non vengono considerate doppioni
+Versione 2026.12.17.12
+- Riparazione automatica delle schede dei brani rimaste incomplete (titolo minuscolo come "10 claudio baglioni ...")
+- Titolo e autore ricostruiti dai dati del file MP3 quando ci sono
+- Corretto il difetto che sul Mac rovinava le schede dei brani non ancora scaricati da iCloud

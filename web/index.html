@@ -1746,6 +1746,7 @@ function normName(x, known) {
     else if (artKey(R) === ak) t = L;
   }
   t = t.replace(/\s{2,}/g, ' ').trim();
+  { const nk = t.match(/^\d{1,2}\s+(.+)$/); if (nk && known.some(k => nk[1].toLowerCase().startsWith(k.toLowerCase() + ' '))) t = nk[1]; }   // 10 claudio baglioni sabato…
   const low = t.toLowerCase();
   for (const kn of known) {
     const kl = kn.toLowerCase(); if (kl.length < 3 || kl === low) continue;

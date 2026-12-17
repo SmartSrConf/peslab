@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.17.11"
+VERSION = "2026.12.17.12"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -182,8 +182,15 @@ def get_info(sid):
 
 
 def set_info(sid, **kw):
+    ip = info_path(sid)
+    if dataless(ip):
+        ask_download(os.path.dirname(ip))
+        raise RuntimeError("scheda non ancora scaricata da iCloud")
     with LOCK:
-        inf = get_info(sid) or {"id": sid}
+        inf = get_info(sid)
+        if inf is None and os.path.exists(ip) and os.path.getsize(ip) > 0:
+            raise RuntimeError("scheda non leggibile")      # non sovrascrivere una scheda che non si riesce a leggere
+        inf = inf or {"id": sid}
         inf.update(kw)
         write_json(info_path(sid), inf)
         return inf
@@ -239,7 +246,7 @@ def fill_artist(sid, fallback_title):
 
 def backfill_artists():
     for s in list_songs():
-        if "artist" in s:
+        if "artist" in s or s.get("pending"):
             continue
         try:
             if s.get("source") == "youtube" or not s.get("original"):
@@ -256,6 +263,39 @@ def new_song(title, source):
     os.makedirs(os.path.join(LIB, sid), exist_ok=True)
     set_info(sid, id=sid, title=title, source=source, created=time.time(), status="in coda", stems=[], original=None, host=socket.gethostname())
     return sid
+
+
+def repair_info(name, d, inf):
+    """Ricostruisce una scheda rimasta incompleta partendo dai file presenti nella cartella."""
+    try:
+        files = os.listdir(d)
+    except OSError:
+        return None
+    orig = next((f for f in files if f.startswith("original.") and os.path.splitext(f)[1].lower() in AUDIO_EXT), None)
+    if not orig:
+        return None
+    op = os.path.join(d, orig)
+    if dataless(op):
+        ask_download(op); return None
+    sd = os.path.join(d, "stems")
+    stems = sorted([f for f in os.listdir(sd) if f.endswith(".mp3")], key=lambda x: STEM_ORDER.index(x[:-4]) if x[:-4] in STEM_ORDER else 99) if os.path.isdir(sd) else []
+    t, a = probe_tags(op)
+    base = inf.get("title") or name
+    if not t:   # titolo ricavato dal nome della cartella: toglie numero di traccia e codice YouTube
+        base = re.sub(r"\s+(?=[a-z0-9]*\d)[a-z0-9]{11}$", "", base.replace("-", " ")).strip()
+        rest = re.sub(r"^\d{1,2}\s+", "", base)
+        if rest != base and len(rest.split()) >= 2:
+            base = rest
+        base = base[:1].upper() + base[1:]
+    title, artist = split_artist(t or base, a or inf.get("artist") or "")
+    new = dict(inf, id=name, title=title, artist=artist, original=orig, source=inf.get("source") or "file",
+               created=inf.get("created") or os.path.getmtime(op), stems=stems,
+               status="pronto" if len(stems) >= 4 else "in coda", host=socket.gethostname(), riparato=True)
+    write_json(os.path.join(d, "info.json"), new)
+    log("Scheda riparata:", title, "-", artist or "(senza autore)")
+    if len(stems) < 4:
+        enqueue("separa", name)
+    return new
 
 
 def list_songs():
@@ -282,6 +322,8 @@ def list_songs():
                 nice = re.sub(r"-[0-9a-f]{6}$", "", name).replace("-", " ").strip().capitalize()
                 out.append({"id": name, "title": nice, "status": "in arrivo da iCloud", "pending": True, "created": 0, "stems": []})
             continue
+        if not inf.get("original") and name not in JOBS:
+            inf = repair_info(name, d, inf) or inf
         sd = os.path.join(d, "stems")
         if os.path.isdir(sd) and name not in JOBS and (not inf.get("stems") or inf.get("status") != "pronto"):
             st_ = sorted([f for f in os.listdir(sd) if f.endswith(".mp3")], key=lambda x: STEM_ORDER.index(x[:-4]) if x[:-4] in STEM_ORDER else 99)
