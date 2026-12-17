@@ -1,2 +1,3 @@
-Versione 2026.12.17.3
-- Passaggio di consegne: se un computer viene spento con brani a meta, dopo 10 minuti un altro computer acceso con PesLab li prende in carico e li finisce
+Versione 2026.12.17.4
+- Elimina i brani selezionati dall archivio (con conferma); vengono tolti anche dalle scalette
+- I brani eliminati restano recuperabili nella cartella .cestino

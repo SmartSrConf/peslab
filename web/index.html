@@ -105,7 +105,7 @@ body{padding-bottom:128px}
       </div>
       <input id="lvSearch" type="search" placeholder="Cerca" aria-label="Cerca" style="border:1px solid var(--line);background:var(--panel);border-radius:10px;min-height:42px;padding:0 12px;font-size:16px">
       <div id="plAddBox" hidden style="position:relative"><input id="plFind" type="search" placeholder="Cerca un brano dell’archivio da aggiungere a questa scaletta" aria-label="Cerca brani da aggiungere" style="width:100%;border:1px solid var(--acc);background:var(--panel);border-radius:10px;min-height:46px;padding:0 12px;font-size:16px"><div id="plFindRes" class="tb" style="margin-top:4px"></div></div>
-      <div id="selBar" hidden><b id="selN"></b><span style="flex:1"></span><button id="selAdd">Aggiungi a scaletta…</button><button id="selRem" hidden>Togli dalla scaletta</button><button id="selClr">Annulla selezione</button></div>
+      <div id="selBar" hidden><b id="selN"></b><span style="flex:1"></span><button id="selAdd">Aggiungi a scaletta…</button><button id="selRem" hidden>Togli dalla scaletta</button><button id="selDel">Elimina dall’archivio</button><button id="selClr">Annulla selezione</button></div>
       <div class="tb" id="lvTable"></div>
     </section>
     <section id="playerView">
@@ -1645,7 +1645,8 @@ $('#lvTable').addEventListener('pointerdown', e => {
 $('#lvTable').addEventListener('dblclick', e => { if (e.target.closest('.rz')) { cols = null; try { localStorage.removeItem('peslab:cols'); } catch (er) {} applyCols(); } });
 function renderSel(inPl) {
   $('#selBar').hidden = !sel.size; $('#selN').textContent = sel.size + (sel.size === 1 ? ' brano selezionato' : ' brani selezionati');
-  $('#selRem').hidden = !inPl;
+  $('#selRem').hidden = !inPl; $('#selDel').hidden = inPl;
+  if (!sel.size) { selDelArm = false; $('#selDel').textContent = 'Elimina dall’archivio'; }
 }
 function selIds() {
   const pl = curList && pls.scalette.find(x => x.id === curList);
@@ -1677,6 +1678,23 @@ function askPlaylist(songIds) {
   setTimeout(() => { const i = $('#mdNew'); if (i) i.onkeydown = ev => { if (ev.key === 'Enter') $('#mdNewGo').click(); }; }, 0);
 }
 $('#selClr').onclick = () => { sel.clear(); renderList(); };
+let selDelArm = false;
+$('#selDel').onclick = async () => {
+  const ids = selIds(); if (!ids.length) return;
+  if (!selDelArm) { selDelArm = true; $('#selDel').textContent = 'Conferma: elimina ' + ids.length + (ids.length === 1 ? ' brano' : ' brani'); setTimeout(() => { if (selDelArm) { selDelArm = false; $('#selDel').textContent = 'Elimina dall’archivio'; } }, 5000); return; }
+  selDelArm = false; $('#selDel').disabled = true;
+  let ok = 0, busy = 0;
+  for (const id of ids) {
+    $('#selDel').textContent = 'Elimino… ' + (ok + busy + 1) + '/' + ids.length;
+    try { const r = await fetch('api/brano/' + encodeURIComponent(id), { method: 'DELETE' }); if (r.ok) ok++; else busy++; } catch (e) { busy++; }
+  }
+  const gone = new Set(ids); let touched = false;
+  for (const p of pls.scalette) { const n = p.brani.length; p.brani = p.brani.filter(b => !gone.has(b.id)); if (p.brani.length !== n) touched = true; }
+  if (touched) savePls();
+  sel.clear(); $('#selDel').disabled = false; $('#selDel').textContent = 'Elimina dall’archivio';
+  status(ok + (ok === 1 ? ' brano eliminato' : ' brani eliminati') + (busy ? ', ' + busy + ' non eliminati perché in lavorazione' : '') + '. Restano recuperabili nella cartella .cestino di PesLab in iCloud.', null);
+  refreshLib();
+};
 $('#selAdd').onclick = () => { const ids = selIds(); if (ids.length) askPlaylist(ids); };
 $('#selRem').onclick = () => {
   const pl = pls.scalette.find(x => x.id === curList); if (!pl) return;
