@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.17.19"
+VERSION = "2026.12.17.20"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -206,7 +206,7 @@ def slug(s):
     return s or "brano"
 
 
-JUNK = re.compile(r"\s*[\[(](?:\s*ezmp3\.cc\s*|official\s*(?:music\s*)?(?:video|audio)|video\s*ufficiale|audio|lyrics?(?:\s*video)?|testo|hd|hq|4k|visualizer|videoclip)[\])]\s*", re.I)
+JUNK = re.compile(r"\s*[\[(](?:\s*ezmp3\.cc\s*|official\s*(?:music\s*)?(?:video|audio)|video\s*ufficiale|videoclip\s*ufficiale|lyric\s*video|official\s*lyric\s*video|audio|lyrics?(?:\s*video)?|testo|hd|hq|4k|visualizer|videoclip)[\])]\s*", re.I)
 
 
 def clean_title(t):
@@ -456,7 +456,7 @@ def yt_titles(info, raw=None):
     return title, artist
 
 
-def fetch_yt_title(sid, url):
+def fetch_yt_title(sid, url, force=False):
     """Legge subito titolo e autore del video, prima del download, così in elenco non resta 'Da YouTube…'."""
     try:
         import yt_dlp
@@ -464,8 +464,9 @@ def fetch_yt_title(sid, url):
             info = y.extract_info(url, download=False)
         title, artist = yt_titles(info)
         inf = get_info(sid) or {}
-        if not inf.get("original"):
-            set_info(sid, title=title, artist=artist, duration=info.get("duration"))
+        if force or not inf.get("original"):
+            set_info(sid, title=title, artist=artist, duration=inf.get("duration") or info.get("duration"))
+        return title, artist
     except Exception as e:
         log("Titolo YouTube non letto:", e)
 
@@ -789,6 +790,12 @@ class H(BaseHTTPRequestHandler):
                 threading.Thread(target=fetch_yt_title, args=(sid, url), daemon=True).start()
                 enqueue("youtube", sid, url=url)
                 return self.send(200, {"id": sid})
+            if len(p) == 4 and p[:2] == ["api", "brano"] and p[3] == "titolo-yt":
+                inf = get_info(p[2]) or {}
+                if not inf.get("url"): return self.send(400, {"errore": "brano non scaricato da YouTube"})
+                r = fetch_yt_title(p[2], inf["url"], force=True)
+                if not r: return self.send(502, {"errore": "YouTube non risponde"})
+                return self.send(200, {"title": r[0], "artist": r[1]})
             if len(p) == 4 and p[:2] == ["api", "brano"] and p[3] in ("separa", "testi"):
                 sid = p[2]
                 if not get_info(sid): return self.send(404, {"errore": "brano non trovato"})

@@ -107,7 +107,7 @@ body{padding-bottom:128px}
       </div>
       <input id="lvSearch" type="search" placeholder="Cerca" aria-label="Cerca" style="border:1px solid var(--line);background:var(--panel);border-radius:10px;min-height:42px;padding:0 12px;font-size:16px">
       <div id="plAddBox" hidden style="position:relative"><input id="plFind" type="search" placeholder="Cerca un brano dell’archivio da aggiungere a questa scaletta" aria-label="Cerca brani da aggiungere" style="width:100%;border:1px solid var(--acc);background:var(--panel);border-radius:10px;min-height:46px;padding:0 12px;font-size:16px"><div id="plFindRes" class="tb" style="margin-top:4px"></div></div>
-      <div id="selBar" hidden><b id="selN"></b><span style="flex:1"></span><button id="selAdd">Aggiungi a scaletta…</button><button id="selNorm">Normalizza nomi</button><button id="selSetArt">Imposta autore…</button><button id="selArt">Scalette per autore</button><button id="selRem" hidden>Togli dalla scaletta</button><button id="selDel">Elimina dall’archivio</button><button id="selClr">Annulla selezione</button></div>
+      <div id="selBar" hidden><b id="selN"></b><span style="flex:1"></span><button id="selAdd">Aggiungi a scaletta…</button><button id="selYt" title="Rilegge da YouTube il titolo vero del brano">Titolo da YouTube</button><button id="selNorm">Normalizza nomi</button><button id="selSetArt">Imposta autore…</button><button id="selArt">Scalette per autore</button><button id="selRem" hidden>Togli dalla scaletta</button><button id="selDel">Elimina dall’archivio</button><button id="selClr">Annulla selezione</button></div>
       <div class="tb" id="lvTable"></div>
     </section>
     <section id="playerView">
@@ -1807,6 +1807,17 @@ function normalize(ids) {
     closeModal(); sel.clear(); renderList(); renderSide(); refreshLib(); status(pick.length + ' nomi sistemati.', null);
   });
 }
+$('#selYt').onclick = async () => {
+  const ids = selIds().filter(id => { const x = lib.find(y => y.id === id); return x && x.source === 'youtube'; });
+  if (!ids.length) { status('Tra i brani selezionati nessuno viene da YouTube.', null); return; }
+  let ok = 0, k = 0;
+  for (const id of ids) {
+    status('Leggo i titoli da YouTube… ' + (++k) + '/' + ids.length, k / ids.length);
+    try { const r = await fetch('api/brano/' + encodeURIComponent(id) + '/titolo-yt', { method: 'POST' }); const j = await r.json(); if (j.title) { ok++; const x = lib.find(y => y.id === id); x.title = j.title; x.artist = j.artist; } } catch (e) {}
+  }
+  sel.clear(); renderList(); refreshLib();
+  status(ok + ' titoli aggiornati da YouTube' + (ok < ids.length ? ', ' + (ids.length - ok) + ' non letti (serve Internet)' : '') + '. Poi premi «Normalizza nomi» per rifinire.', null);
+};
 $('#lvNorm').onclick = () => normalize(viewRows().map(x => x.id));
 // ---------- doppioni ----------
 function dupKey(x, known) {

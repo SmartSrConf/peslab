@@ -1,2 +1,3 @@
-Versione 2026.12.17.19
-- Colonna Fonte: YouTube o Cartella, ordinabile come le altre
+Versione 2026.12.17.20
+- Pulsante "Titolo da YouTube": per i brani selezionati rilegge da YouTube il titolo vero della canzone e l autore
+- Tolte anche scritte come (Videoclip Ufficiale) e (Official Lyric Video)
