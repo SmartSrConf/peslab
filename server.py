@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.17.4"
+VERSION = "2026.12.17.5"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -95,7 +95,8 @@ def device():
 
 # ---------- archivio ----------
 def song_dir(sid):
-    if not re.fullmatch(r"[A-Za-z0-9._-]+", sid or ""):
+    # accetta anche nomi con lettere accentate (es. "più"), ma niente percorsi
+    if not sid or sid.startswith(".") or "/" in sid or "\\" in sid or ".." in sid:
         raise ValueError("id non valido")
     return os.path.join(LIB, sid)
 
@@ -189,7 +190,9 @@ def set_info(sid, **kw):
 
 
 def slug(s):
-    s = re.sub(r"[^\w\s-]", "", s, flags=re.UNICODE).strip().lower()
+    import unicodedata
+    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode()   # "più" -> "piu"
+    s = re.sub(r"[^\w\s-]", "", s).strip().lower()
     s = re.sub(r"[\s_-]+", "-", s)[:50].strip("-")
     return s or "brano"
 
@@ -261,6 +264,15 @@ def list_songs():
         d = os.path.join(LIB, name)
         if not os.path.isdir(d) or name.startswith("."):
             continue
+        try:
+            if not os.listdir(d):
+                # cartella vuota (resto di un'importazione fallita): la toglie se ha più di 10 minuti
+                if time.time() - os.path.getmtime(d) > 600:
+                    try: os.rmdir(d)
+                    except OSError: pass
+                continue
+        except OSError:
+            continue
         repair_conflicts(d)
         ip = os.path.join(d, "info.json")
         inf = read_json(ip)
@@ -286,6 +298,9 @@ def list_songs():
     return out
 
 
+_import_failed = set()
+
+
 def import_loose_files():
     """MP3 messi direttamente nella cartella dell'archivio diventano brani."""
     for name in os.listdir(LIB):
@@ -295,17 +310,30 @@ def import_loose_files():
             continue
         if time.time() - os.path.getmtime(p) < 30:   # ancora in copia/sincronizzazione
             continue
+        if name in _import_failed or dataless(p):
+            if dataless(p): ask_download(p)
+            continue
         claimed = p + ".peslab-" + socket.gethostname()
         try:
             os.rename(p, claimed)                    # l'altro computer potrebbe prenderlo per primo
         except OSError:
             continue
-        sid = new_song(os.path.splitext(name)[0], "file")
-        shutil.move(claimed, os.path.join(song_dir(sid), "original" + ext))
-        set_info(sid, original="original" + ext)
-        fill_artist(sid, os.path.splitext(name)[0])
-        enqueue("separa", sid)
-        log("Importato", name)
+        sid = None
+        try:
+            sid = new_song(os.path.splitext(name)[0], "file")
+            shutil.move(claimed, os.path.join(song_dir(sid), "original" + ext))
+            set_info(sid, original="original" + ext)
+            fill_artist(sid, os.path.splitext(name)[0])
+            enqueue("separa", sid)
+            log("Importato", name)
+        except Exception as e:
+            log("Importazione non riuscita per", name, "-", e)
+            _import_failed.add(name)
+            try:
+                if os.path.exists(claimed): os.rename(claimed, p)
+                if sid and not os.listdir(song_dir(sid)): os.rmdir(song_dir(sid))
+            except Exception:
+                pass
 
 
 # ---------- lavori ----------

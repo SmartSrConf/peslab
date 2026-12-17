@@ -1,3 +1,4 @@
-Versione 2026.12.17.4
-- Elimina i brani selezionati dall archivio (con conferma); vengono tolti anche dalle scalette
-- I brani eliminati restano recuperabili nella cartella .cestino
+Versione 2026.12.17.5
+- Corretti i brani con lettere accentate nel nome (es. "Mai più come te"): ora si importano, si aprono e si eliminano
+- Le cartelle vuote lasciate da importazioni fallite spariscono da sole
+- Un file che non si riesce a importare non viene piu ritentato all infinito
