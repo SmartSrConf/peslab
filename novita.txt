@@ -1,4 +1,4 @@
-Versione 2026.12.17.10
-- Pulsante "Normalizza nomi": toglie numeri di traccia (05, N 05...), scritte come [ezmp3.cc], (Official Video), "con testo", codici YouTube
-- Se nel titolo c e l autore lo sposta nella colonna Autore
-- Anteprima con spunta per ogni brano prima di applicare
+Versione 2026.12.17.11
+- Pulsante "Cerca doppioni": trova i brani uguali (stesso titolo e autore, durata simile) anche se il nome del file e scritto diversamente
+- Tiene la copia migliore, elimina le altre e nelle scalette le sostituisce con quella tenuta
+- Le versioni con durata molto diversa (es. live) non vengono considerate doppioni

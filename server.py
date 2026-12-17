@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.17.10"
+VERSION = "2026.12.17.11"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -208,7 +208,7 @@ def split_artist(title, artist=""):
     """'Vasco Rossi - Ormai è tardi' -> ('Ormai è tardi', 'Vasco Rossi')"""
     title = clean_title(title)
     if not artist:
-        m = re.match(r"^\s*(?:\(tab\)\s*)?(?:N[°'’ ]*\s*\d+\s*)?(.+?)\s+[-–—]\s+(.+)$", title)
+        m = re.match(r"^\s*(?:\(tab\)\s*)?(?:N[°'’ ]*\s*\d+\s*|0\d\s*[-._)]*\s*)?(.+?)\s+[-–—]\s+(.+)$", title)
         if m:
             return m.group(2).strip(), m.group(1).strip()
     return title, (artist or "").strip()

@@ -102,7 +102,7 @@ body{padding-bottom:128px}
   <div id="mainCol">
     <section id="listView" hidden>
       <div class="lvh"><div><div class="muted small" id="lvKind">Archivio</div><div class="row" style="flex-wrap:nowrap"><h2 id="lvTitle">Tutti i brani</h2><button id="lvRenBtn" hidden title="Rinomina scaletta" aria-label="Rinomina scaletta">✎ Rinomina</button></div><div class="muted small" id="lvCount"></div></div><span class="sp"></span>
-        <div class="row" id="lvTools"><button id="lvNorm" title="Pulisce titoli e autori">Normalizza nomi</button><button id="lvByArtist" title="Mette ogni brano nella scaletta del suo autore">Scalette per autore</button><button id="lvAdd">+ Aggiungi brani</button><input id="lvYt" type="url" placeholder="Link YouTube" aria-label="Link YouTube"><button id="lvYtGo">Scarica</button></div>
+        <div class="row" id="lvTools"><button id="lvDup" title="Trova brani doppi">Cerca doppioni</button><button id="lvNorm" title="Pulisce titoli e autori">Normalizza nomi</button><button id="lvByArtist" title="Mette ogni brano nella scaletta del suo autore">Scalette per autore</button><button id="lvAdd">+ Aggiungi brani</button><input id="lvYt" type="url" placeholder="Link YouTube" aria-label="Link YouTube"><button id="lvYtGo">Scarica</button></div>
         <div class="row" id="lvPlTools" hidden><button id="lvClean" hidden>Togli i brani eliminati</button><button id="lvDel">Elimina scaletta</button></div>
       </div>
       <input id="lvSearch" type="search" placeholder="Cerca" aria-label="Cerca" style="border:1px solid var(--line);background:var(--panel);border-radius:10px;min-height:42px;padding:0 12px;font-size:16px">
@@ -1752,7 +1752,7 @@ function normName(x, known) {
     if (low.startsWith(kl + ' ')) { t = t.slice(kn.length).trim(); if (!a) a = kn; break; }
     if (low.endsWith(' ' + kl)) { t = t.slice(0, t.length - kn.length).trim(); if (!a) a = kn; break; }
   }
-  a = a.replace(/\s*-\s*topic$/i, '').replace(/vevo$/i, '').replace(/\s+official$/i, '').trim();
+  a = a.replace(/^\s*(?:n\s*[°º'’.]?\s*)?\d{1,2}\s*[-–._)]*\s+(?=\D)/i, '').replace(/\s*-\s*topic$/i, '').replace(/vevo$/i, '').replace(/\s+official$/i, '').trim();
   t = t.replace(/\s{2,}/g, ' ').replace(/^[\s\-–|.,]+|[\s\-–|,]+$/g, '').trim();
   if (t && t === t.toLowerCase()) t = t[0].toUpperCase() + t.slice(1);
   if (a && a === a.toLowerCase()) a = a.replace(/\b\p{L}/gu, c => c.toUpperCase());
@@ -1781,6 +1781,51 @@ function normalize(ids) {
   });
 }
 $('#lvNorm').onclick = () => normalize(lib.map(x => x.id));
+// ---------- doppioni ----------
+function dupKey(x, known) {
+  const n = normName(x, known);
+  const f = v => (v || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  return [f(n.title), f(artKey(n.artist)).replace(/^\d{1,2}\s+/, '')];
+}
+function findDups() {
+  const known = [...new Set(lib.map(x => (x.artist || '').trim()).filter(Boolean))].sort((p, q) => q.length - p.length);
+  const groups = new Map();
+  for (const x of lib) { if (x.pending) continue; const [t, a] = dupKey(x, known); if (!t) continue; x._da = a; (groups.get(t) || groups.set(t, []).get(t)).push(x); }
+  const plCount = id => pls.scalette.reduce((a, p) => a + (p.brani.some(b => b.id === id) ? 1 : 0), 0);
+  const score = x => (x.status === 'pronto' ? 100 : 0) + (x.lyrics ? 20 : 0) + plCount(x.id) * 5 + (x.bpm ? 2 : 0);
+  const dups = [];
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    // stessa canzone ma durata molto diversa (es. versione live): gruppo separato
+    const sub = [];
+    for (const x of g) { const s2 = sub.find(s3 => (!x._da || !s3[0]._da || x._da === s3[0]._da) && (!x.dur || !s3[0].dur || Math.abs(x.dur - s3[0].dur) <= 8)); if (s2) s2.push(x); else sub.push([x]); }
+    for (const s3 of sub) if (s3.length > 1) { s3.sort((p, q) => score(q) - score(p) || (p.created || 0) - (q.created || 0)); dups.push(s3); }
+  }
+  if (!dups.length) { modal('Cerca doppioni', '<div class="muted">Nessun doppione trovato.</div>', () => {}); return; }
+  const extra = dups.reduce((a, g) => a + g.length - 1, 0);
+  const item = (x, gi, j) => `<label style="display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center;padding:4px 0"><input type="checkbox" data-dg="${gi}" data-dj="${j}" ${j ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--acc)"><span style="font-size:14px;min-width:0"><b>${esc(x.title)}</b>${x.artist ? ' · ' + esc(x.artist) : ''}<br><span class="muted small">${stLabel(x)[0]}${x.dur ? ' · ' + fmt0(x.dur) : ''}${plCount(x.id) ? ' · in ' + plCount(x.id) + ' scalett' + (plCount(x.id) > 1 ? 'e' : 'a') : ''}</span></span><span class="small" style="color:${j ? 'var(--acc)' : 'var(--other)'}">${j ? 'elimina' : 'tieni'}</span></label>`;
+  modal('Doppioni · ' + dups.length + ' gruppi, ' + extra + ' copie in più', `<div class="muted small">In ogni gruppo il primo è la copia migliore (già separata, con testo, nelle scalette) e viene tenuto. Le copie spuntate vengono eliminate e nelle scalette sostituite con quella tenuta.</div><div style="max-height:48vh;overflow:auto;display:grid;gap:8px">${dups.map((g, gi) => `<div style="border:1px solid var(--line);border-radius:10px;padding:6px 10px">${g.map((x, j) => item(x, gi, j)).join('')}</div>`).join('')}</div><button id="dupGo" class="on" style="min-height:46px">Elimina le copie spuntate</button>`, async e => {
+    const cb = e.target.closest('[data-dg]');
+    if (cb) { const lab = cb.closest('label').lastElementChild; lab.textContent = cb.checked ? 'elimina' : 'tieni'; lab.style.color = cb.checked ? 'var(--acc)' : 'var(--other)'; return; }
+    if (!e.target.closest('#dupGo')) return;
+    const del = [];
+    dups.forEach((g, gi) => {
+      const boxes = [...$('#mdBody').querySelectorAll(`[data-dg="${gi}"]`)];
+      const keep = g.find((x, j) => !boxes[j].checked); if (!keep) return;   // non elimina mai tutte le copie
+      g.forEach((x, j) => { if (boxes[j].checked) del.push([x.id, keep.id]); });
+    });
+    if (!del.length) { closeModal(); return; }
+    $('#mdBody').innerHTML = '<div>Elimino… 0/' + del.length + '</div>'; let ok = 0, k = 0;
+    for (const [id, keep] of del) {
+      try { const r = await fetch('api/brano/' + encodeURIComponent(id), { method: 'DELETE' }); if (r.ok) ok++; } catch (er) {}
+      for (const p of pls.scalette) { const has = p.brani.some(b => b.id === keep); p.brani = p.brani.flatMap(b => b.id !== id ? [b] : has ? [] : [{ ...b, id: keep }]); }
+      $('#mdBody').innerHTML = '<div>Elimino… ' + (++k) + '/' + del.length + '</div>';
+    }
+    savePls(); closeModal(); sel.clear(); refreshLib(); renderSide();
+    status(ok + ' copie eliminate (recuperabili dalla cartella .cestino).', null);
+  });
+}
+$('#lvDup').onclick = findDups;
 $('#selNorm').onclick = () => normalize(selIds());
 $('#selSetArt').onclick = () => {
   const ids = [...new Set(selIds())].filter(id => { const x = lib.find(y => y.id === id); return x && !x.pending; }); if (!ids.length) return;
