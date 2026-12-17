@@ -1,3 +1,2 @@
-Versione 2026.12.17.18
-- Nuove voci nella colonna di sinistra: "In download" (brani in lavorazione) e "Da sistemare" (brani pronti non ancora in nessuna scaletta)
-- I link YouTube mostrano subito titolo e autore del brano invece di "Da YouTube..."
+Versione 2026.12.17.19
+- Colonna Fonte: YouTube o Cartella, ordinabile come le altre

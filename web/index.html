@@ -62,7 +62,7 @@ body{padding-bottom:128px}
 .lvh h2{font-size:clamp(28px,4vw,44px)}.lvh .sp{flex:1}
 .lvh input{border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:42px;padding:0 12px;font-size:16px;min-width:14em}
 .tb{display:grid;gap:2px}
-.tr{display:grid;grid-template-columns:var(--cols,1.6rem 2.2rem minmax(0,1fr) 10rem 10rem 8rem 3.5rem 4.5rem 3.5rem 13.5rem);gap:12px;align-items:center;padding:8px 10px;border-radius:10px;cursor:pointer}
+.tr{display:grid;grid-template-columns:var(--cols,1.6rem 2.2rem minmax(0,1fr) 10rem 10rem 5.5rem 8rem 3.5rem 4.5rem 3.5rem 13.5rem);gap:12px;align-items:center;padding:8px 10px;border-radius:10px;cursor:pointer}
 .tr:hover{background:var(--panel)}.tr.cur{background:var(--panel);box-shadow:inset 3px 0 0 var(--acc)}
 .tr.hd{cursor:default;color:var(--mute);font-size:13px;border-bottom:1px solid var(--line);border-radius:0}.tr.hd:hover{background:none}
 .tr .n{color:var(--mute);font-variant-numeric:tabular-nums}.tr b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -72,7 +72,7 @@ body{padding-bottom:128px}
 .tr.hd>span{position:relative}.tr.hd [data-sort]{cursor:pointer;user-select:none}.tr.hd [data-sort]:hover{color:var(--ink)}.rz{position:absolute;top:-6px;bottom:-6px;right:-8px;width:12px;cursor:col-resize;z-index:1;touch-action:none}
 .rz::after{content:"";position:absolute;left:5px;top:20%;bottom:20%;width:2px;border-radius:2px;background:var(--line)}.rz:hover::after,.rz.on::after{background:var(--acc)}.tr input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc);cursor:pointer}
 #selBar{position:sticky;top:0;z-index:2;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:color-mix(in srgb,var(--acc) 18%,var(--panel));border:1px solid var(--acc);border-radius:12px;padding:8px 12px}#selBar[hidden]{display:none}.tr .act button{min-height:34px;font-size:13px;padding:0 9px}
-@media(max-width:1200px){.tr{grid-template-columns:1.6rem 2.2rem minmax(0,1fr) 9rem 9rem 8rem 11rem}.tr .m:not(.ar):not(.sc):not(.stt2){display:none}.tr.hd span.m{display:none}}
+@media(max-width:1200px){.tr .fo{display:none}.tr{grid-template-columns:1.6rem 2.2rem minmax(0,1fr) 9rem 9rem 8rem 11rem}.tr .m:not(.ar):not(.sc):not(.stt2){display:none}.tr.hd span.m{display:none}}
 @media(max-width:900px){.tr{grid-template-columns:1.6rem 2rem minmax(0,1fr) 11rem}.tr .ar,.tr .sc{display:none}.tr .m,.tr .stt2{display:none}}
 #playerView{padding:12px clamp(10px,2.5vw,28px) 20px;display:grid;gap:14px;align-content:start}
 .ptop{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.ptop h2{font-size:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1558,6 +1558,7 @@ function plItems() {
   const list = [...pls.scalette].sort((a, b) => a.nome.localeCompare(b.nome, 'it', { sensitivity: 'base' })).filter(x => !q || x.nome.toLowerCase().includes(q));
   return list.map(x => `<button class="si${curList === x.id ? ' on' : ''}" data-l="${esc(x.id)}"><b>${esc(x.nome)}</b><small>${x.brani.length}</small></button>`).join('') || (q ? '<div class="muted small" style="padding:4px 10px">Nessuna scaletta trovata.</div>' : '');
 }
+const srcLbl = x => x.source === 'youtube' ? '▶ YouTube' : x.source === 'file' ? '📁 Cartella' : '–';
 const isWorking = x => !!x.job || x.pending || ['in coda', 'scarico', 'separo', 'errore'].includes(x.status);
 const VIEWS = { '@dl': ['Archivio', '⏳ In download', 'Brani che il computer sta scaricando, separando o trascrivendo (e quelli andati in errore).'], '@new': ['Archivio', '📥 Da sistemare', 'Brani pronti che non sono ancora in nessuna scaletta: normalizzali e spostali.'] };
 function viewRows() {
@@ -1640,11 +1641,11 @@ function renderList() {
   for (const p of pls.scalette) for (const b of p.brani) { const a = inPl.get(b.id) || []; if (!a.includes(p.nome)) a.push(p.nome); inPl.set(b.id, a); }
   const vis = rows.filter(r => !q || (r.x && ((r.x.title || '') + ' ' + (r.x.artist || '')).toLowerCase().includes(q)));
   const allOn = vis.length && vis.every(r => sel.has(pl ? 'i' + r.i : r.x && r.x.id));
-  let h = `<div class="tr hd"><input type="checkbox" id="selAll" aria-label="Seleziona tutti"${allOn ? ' checked' : ''}><span>#</span><span data-sort="t">Titolo${ar('t')}<i class="rz" data-c="2" title="Trascina per allargare"></i></span><span class="ar" data-sort="a">Artista${ar('a')}<i class="rz" data-c="3"></i></span><span class="sc" data-sort="s">Scalette${ar('s')}<i class="rz" data-c="4"></i></span><span class="stt2" data-sort="st">Stato${ar('st')}<i class="rz" data-c="5"></i></span><span class="m" data-sort="b">BPM${ar('b')}</span><span class="m" data-sort="k">Tonalità${ar('k')}</span><span class="m" data-sort="d">Durata${ar('d')}</span><span></span></div>`;
+  let h = `<div class="tr hd"><input type="checkbox" id="selAll" aria-label="Seleziona tutti"${allOn ? ' checked' : ''}><span>#</span><span data-sort="t">Titolo${ar('t')}<i class="rz" data-c="2" title="Trascina per allargare"></i></span><span class="ar" data-sort="a">Artista${ar('a')}<i class="rz" data-c="3"></i></span><span class="sc" data-sort="s">Scalette${ar('s')}<i class="rz" data-c="4"></i></span><span class="fo" data-sort="f">Fonte${ar('f')}<i class="rz" data-c="5"></i></span><span class="stt2" data-sort="st">Stato${ar('st')}<i class="rz" data-c="6"></i></span><span class="m" data-sort="b">BPM${ar('b')}</span><span class="m" data-sort="k">Tonalità${ar('k')}</span><span class="m" data-sort="d">Durata${ar('d')}</span><span></span></div>`;
   const sv = r => { const x = r.x || {}, b = r.b || {}; switch (sortBy.k) {
     case 't': return (x.title || '').toLowerCase(); case 'a': return (x.artist || '\uffff').toLowerCase();
     case 's': return ((inPl.get(x.id) || []).join(', ') || '\uffff').toLowerCase(); case 'st': return stLabel(x)[0];
-    case 'b': return x.bpm ? x.bpm * (b.tempo || 1) : 1e9; case 'k': return x.key ? ((x.key.r + (b.semi || 0)) % 12 + 12) % 12 + x.key.q * 0.5 : 99; case 'd': return x.dur || 1e9; } return r.i; };
+    case 'f': return srcLbl(x); case 'b': return x.bpm ? x.bpm * (b.tempo || 1) : 1e9; case 'k': return x.key ? ((x.key.r + (b.semi || 0)) % 12 + 12) % 12 + x.key.q * 0.5 : 99; case 'd': return x.dur || 1e9; } return r.i; };
   const ordered = sortBy.k ? [...rows].sort((p, q2) => { const a = sv(p), c = sv(q2); return (a < c ? -1 : a > c ? 1 : 0) * sortBy.dir; }) : rows;
   let pos = 0;
   h += ordered.filter(r => !q || (r.x && ((r.x.title || '') + ' ' + (r.x.artist || '')).toLowerCase().includes(q))).map(({ i, b, x }) => {
@@ -1654,7 +1655,7 @@ function renderList() {
     const act = edit + (pl ? `<button data-addto="${esc(b.id)}" title="Aggiungi anche a un’altra scaletta">+</button><button data-pl="su" data-i="${i}" aria-label="Sposta su">▲</button><button data-pl="giu" data-i="${i}" aria-label="Sposta giù">▼</button><button data-pl="via" data-i="${i}" aria-label="Togli">✕</button>`
       : `<button data-addto="${esc(x.id)}">+ Scaletta</button><button data-del="${esc(x.id)}">${delArm === x.id ? 'Conferma' : 'Elimina'}</button>`);
     const sk = pl ? 'i' + i : (x && x.id);
-    return `<div class="tr${song && x && song.sid === x.id ? ' cur' : ''}" data-r="${i}"><input type="checkbox" data-sel="${esc(sk)}" aria-label="Seleziona"${sel.has(sk) ? ' checked' : ''}><span class="n">${i + 1}</span><b>${esc(x ? x.title : '(brano eliminato)')}</b><span class="ar m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x && x.artist || '–')}</span><span class="sc m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc((x && inPl.get(x.id) || []).join(', '))}">${x && inPl.get(x.id) ? esc(inPl.get(x.id).join(', ')) : '<span style="color:var(--acc)">nessuna</span>'}</span><span class="stt2 m ${c}">${t}</span><span class="m">${bpm}</span><span class="m">${key}${semi ? ' <small>(' + (semi > 0 ? '+' : '') + semi + ')</small>' : ''}</span><span class="m">${dur}</span><span class="act">${act}</span></div>`;
+    return `<div class="tr${song && x && song.sid === x.id ? ' cur' : ''}" data-r="${i}"><input type="checkbox" data-sel="${esc(sk)}" aria-label="Seleziona"${sel.has(sk) ? ' checked' : ''}><span class="n">${i + 1}</span><b>${esc(x ? x.title : '(brano eliminato)')}</b><span class="ar m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x && x.artist || '–')}</span><span class="sc m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc((x && inPl.get(x.id) || []).join(', '))}">${x && inPl.get(x.id) ? esc(inPl.get(x.id).join(', ')) : '<span style="color:var(--acc)">nessuna</span>'}</span><span class="fo m">${x ? srcLbl(x) : ''}</span><span class="stt2 m ${c}">${t}</span><span class="m">${bpm}</span><span class="m">${key}${semi ? ' <small>(' + (semi > 0 ? '+' : '') + semi + ')</small>' : ''}</span><span class="m">${dur}</span><span class="act">${act}</span></div>`;
   }).join('');
   if (!rows.length) h += `<div class="muted" style="padding:16px">${pl ? 'Scaletta vuota: apri «Tutti i brani» e usa «+ Scaletta».' : curList === '@dl' ? 'Nessun brano in lavorazione.' : curList === '@new' ? 'Tutto sistemato: ogni brano pronto è in almeno una scaletta.' : 'Archivio vuoto: aggiungi i vostri MP3 o un link YouTube.'}</div>`;
   $('#lvTable').innerHTML = h;
@@ -1664,8 +1665,8 @@ function renderList() {
 let sel = new Set(), selCtx = null;
 let sortBy = (() => { try { return JSON.parse(localStorage.getItem('peslab:sort') || 'null') || { k: '', dir: 1 }; } catch (e) { return { k: '', dir: 1 }; } })();
 // ---------- colonne allargabili ----------
-const COLDEF = [26, 35, 300, 160, 160, 128, 56, 72, 56, 216];
-let cols = (() => { try { const c = JSON.parse(localStorage.getItem('peslab:cols') || 'null'); if (Array.isArray(c) && c.length === COLDEF.length) return c; } catch (e) {} return null; })();
+const COLDEF = [26, 35, 300, 160, 160, 88, 128, 56, 72, 56, 216];
+let cols = (() => { try { const c = JSON.parse(localStorage.getItem('peslab:cols2') || 'null'); if (Array.isArray(c) && c.length === COLDEF.length) return c; } catch (e) {} return null; })();
 function applyCols() { if (cols && innerWidth > 1200) $('#lvTable').style.setProperty('--cols', cols.map(x => x + 'px').join(' ')); else $('#lvTable').style.removeProperty('--cols'); }
 addEventListener('resize', applyCols);
 $('#lvTable').addEventListener('pointerdown', e => {
@@ -1674,10 +1675,10 @@ $('#lvTable').addEventListener('pointerdown', e => {
   const hd = h.closest('.tr'); if (!cols) cols = [...hd.children].map(c => Math.round(c.getBoundingClientRect().width));
   const i = +h.dataset.c, x0 = e.clientX, w0 = cols[i]; h.classList.add('on'); h.setPointerCapture(e.pointerId);
   const mv = ev => { cols[i] = Math.max(50, Math.min(900, w0 + ev.clientX - x0)); applyCols(); };
-  const up = () => { h.classList.remove('on'); h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); try { localStorage.setItem('peslab:cols', JSON.stringify(cols)); } catch (er) {} };
+  const up = () => { h.classList.remove('on'); h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); try { localStorage.setItem('peslab:cols2', JSON.stringify(cols)); } catch (er) {} };
   h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up);
 });
-$('#lvTable').addEventListener('dblclick', e => { if (e.target.closest('.rz')) { cols = null; try { localStorage.removeItem('peslab:cols'); } catch (er) {} applyCols(); } });
+$('#lvTable').addEventListener('dblclick', e => { if (e.target.closest('.rz')) { cols = null; try { localStorage.removeItem('peslab:cols2'); } catch (er) {} applyCols(); } });
 function renderSel(inPl) {
   $('#selBar').hidden = !sel.size; $('#selN').textContent = sel.size + (sel.size === 1 ? ' brano selezionato' : ' brani selezionati');
   $('#selRem').hidden = !inPl; $('#selDel').hidden = inPl; $('#selArt').hidden = inPl;
