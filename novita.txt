@@ -1,2 +1,3 @@
-Versione 2026.12.17.7
-- Modifica titolo e autore direttamente dall elenco: pulsante matita su ogni riga, oppure doppio clic sul titolo o sull artista
+Versione 2026.12.17.8
+- Pulsante "Scalette per autore": mette ogni brano nella scaletta del suo autore, creandola se non esiste
+- Funziona su tutto l archivio o solo sui brani selezionati, con anteprima prima di procedere

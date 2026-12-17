@@ -102,12 +102,12 @@ body{padding-bottom:128px}
   <div id="mainCol">
     <section id="listView" hidden>
       <div class="lvh"><div><div class="muted small" id="lvKind">Archivio</div><div class="row" style="flex-wrap:nowrap"><h2 id="lvTitle">Tutti i brani</h2><button id="lvRenBtn" hidden title="Rinomina scaletta" aria-label="Rinomina scaletta">✎ Rinomina</button></div><div class="muted small" id="lvCount"></div></div><span class="sp"></span>
-        <div class="row" id="lvTools"><button id="lvAdd">+ Aggiungi brani</button><input id="lvYt" type="url" placeholder="Link YouTube" aria-label="Link YouTube"><button id="lvYtGo">Scarica</button></div>
+        <div class="row" id="lvTools"><button id="lvByArtist" title="Mette ogni brano nella scaletta del suo autore">Scalette per autore</button><button id="lvAdd">+ Aggiungi brani</button><input id="lvYt" type="url" placeholder="Link YouTube" aria-label="Link YouTube"><button id="lvYtGo">Scarica</button></div>
         <div class="row" id="lvPlTools" hidden><button id="lvClean" hidden>Togli i brani eliminati</button><button id="lvDel">Elimina scaletta</button></div>
       </div>
       <input id="lvSearch" type="search" placeholder="Cerca" aria-label="Cerca" style="border:1px solid var(--line);background:var(--panel);border-radius:10px;min-height:42px;padding:0 12px;font-size:16px">
       <div id="plAddBox" hidden style="position:relative"><input id="plFind" type="search" placeholder="Cerca un brano dell’archivio da aggiungere a questa scaletta" aria-label="Cerca brani da aggiungere" style="width:100%;border:1px solid var(--acc);background:var(--panel);border-radius:10px;min-height:46px;padding:0 12px;font-size:16px"><div id="plFindRes" class="tb" style="margin-top:4px"></div></div>
-      <div id="selBar" hidden><b id="selN"></b><span style="flex:1"></span><button id="selAdd">Aggiungi a scaletta…</button><button id="selRem" hidden>Togli dalla scaletta</button><button id="selDel">Elimina dall’archivio</button><button id="selClr">Annulla selezione</button></div>
+      <div id="selBar" hidden><b id="selN"></b><span style="flex:1"></span><button id="selAdd">Aggiungi a scaletta…</button><button id="selArt">Scalette per autore</button><button id="selRem" hidden>Togli dalla scaletta</button><button id="selDel">Elimina dall’archivio</button><button id="selClr">Annulla selezione</button></div>
       <div class="tb" id="lvTable"></div>
     </section>
     <section id="playerView">
@@ -1648,7 +1648,7 @@ $('#lvTable').addEventListener('pointerdown', e => {
 $('#lvTable').addEventListener('dblclick', e => { if (e.target.closest('.rz')) { cols = null; try { localStorage.removeItem('peslab:cols'); } catch (er) {} applyCols(); } });
 function renderSel(inPl) {
   $('#selBar').hidden = !sel.size; $('#selN').textContent = sel.size + (sel.size === 1 ? ' brano selezionato' : ' brani selezionati');
-  $('#selRem').hidden = !inPl; $('#selDel').hidden = inPl;
+  $('#selRem').hidden = !inPl; $('#selDel').hidden = inPl; $('#selArt').hidden = inPl;
   if (!sel.size) { selDelArm = false; $('#selDel').textContent = 'Elimina dall’archivio'; }
 }
 function selIds() {
@@ -1681,6 +1681,41 @@ function askPlaylist(songIds) {
   setTimeout(() => { const i = $('#mdNew'); if (i) i.onkeydown = ev => { if (ev.key === 'Enter') $('#mdNewGo').click(); }; }, 0);
 }
 $('#selClr').onclick = () => { sel.clear(); renderList(); };
+// ---------- scalette per autore ----------
+const artKey = a => (a || '').toLowerCase().replace(/\s*(feat\.?|ft\.?|featuring|con|&|,|;|\/).*$/i, '').replace(/\s+/g, ' ').trim();
+const artName = a => (a || '').replace(/\s*(feat\.?|ft\.?|featuring)\s.*$/i, '').split(/\s*[,;/&]\s*/)[0].trim();
+function byArtist(ids) {
+  const songs = ids.map(id => lib.find(x => x.id === id)).filter(x => x && !x.pending);
+  const plan = new Map(); let noArt = 0, already = 0;
+  for (const x of songs) {
+    const k = artKey(x.artist); if (!k) { noArt++; continue; }
+    let pl = pls.scalette.find(p => artKey(p.nome) === k);
+    if (pl && pl.brani.some(b => b.id === x.id)) { already++; continue; }
+    if (!plan.has(k)) plan.set(k, { pl, nome: pl ? pl.nome : artName(x.artist), ids: [] });
+    plan.get(k).ids.push(x.id);
+  }
+  const nuove = [...plan.values()].filter(v => !v.pl).length, n = [...plan.values()].reduce((a, v) => a + v.ids.length, 0);
+  let h = `<div>Brani controllati: <b>${songs.length}</b></div>`;
+  if (!n) h += `<div class="muted">Niente da spostare: ${already} brani sono già nella scaletta del loro autore${noArt ? ', ' + noArt + ' non hanno l’autore (aggiungilo con la matita ✎)' : ''}.</div>`;
+  else {
+    h += `<div>Da aggiungere: <b>${n}</b> brani in <b>${plan.size}</b> scalette${nuove ? ', di cui <b>' + nuove + ' nuove</b>' : ''}.</div>`;
+    h += '<div style="display:grid;gap:2px;max-height:30vh;overflow:auto;font-size:14px">' + [...plan.values()].sort((a, b) => a.nome.localeCompare(b.nome)).map(v => `<div>${v.pl ? '' : '<b style="color:var(--acc)">nuova</b> '}${esc(v.nome)} <span class="muted">+${v.ids.length}</span></div>`).join('') + '</div>';
+    if (already || noArt) h += `<div class="muted small">${already ? already + ' già al loro posto. ' : ''}${noArt ? noArt + ' senza autore: saltati (aggiungilo con la matita ✎).' : ''}</div>`;
+    h += '<div class="muted small">I brani restano anche nelle altre scalette in cui si trovano.</div><button id="artGo" class="on" style="min-height:46px">Procedi</button>';
+  }
+  modal('Scalette per autore', h, e => {
+    if (!e.target.closest('#artGo')) return;
+    for (const v of plan.values()) {
+      let pl = v.pl || pls.scalette.find(p => artKey(p.nome) === artKey(v.nome));
+      if (!pl) { pl = { id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), nome: v.nome, brani: [] }; pls.scalette.push(pl); }
+      for (const id of v.ids) pl.brani.push({ id, semi: 0, tempo: 1 });
+    }
+    savePls(); sel.clear(); closeModal(); renderList(); renderSide();
+    status(n + ' brani sistemati in ' + plan.size + ' scalette per autore' + (nuove ? ' (' + nuove + ' create)' : '') + '.', null);
+  });
+}
+$('#lvByArtist').onclick = () => byArtist(lib.map(x => x.id));
+$('#selArt').onclick = () => byArtist(selIds());
 let selDelArm = false;
 $('#selDel').onclick = async () => {
   const ids = selIds(); if (!ids.length) return;
