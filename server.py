@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.17.17"
+VERSION = "2026.12.17.18"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -446,6 +446,30 @@ def worker():
         Q.task_done()
 
 
+def yt_titles(info, raw=None):
+    raw = raw or info.get("title") or "Brano da YouTube"
+    if info.get("artist") or info.get("creator"):
+        return clean_title(info.get("track") or raw), (info.get("artist") or info.get("creator")).split(",")[0].strip()
+    title, artist = split_artist(raw)
+    if not artist:
+        artist = re.sub(r"\s*-\s*Topic$", "", info.get("channel") or info.get("uploader") or "").strip()
+    return title, artist
+
+
+def fetch_yt_title(sid, url):
+    """Legge subito titolo e autore del video, prima del download, così in elenco non resta 'Da YouTube…'."""
+    try:
+        import yt_dlp
+        with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "noplaylist": True, "skip_download": True}) as y:
+            info = y.extract_info(url, download=False)
+        title, artist = yt_titles(info)
+        inf = get_info(sid) or {}
+        if not inf.get("original"):
+            set_info(sid, title=title, artist=artist, duration=info.get("duration"))
+    except Exception as e:
+        log("Titolo YouTube non letto:", e)
+
+
 def do_youtube(sid, url):
     import yt_dlp
     d = song_dir(sid)
@@ -467,13 +491,7 @@ def do_youtube(sid, url):
     dst = os.path.join(d, "original.mp3")
     subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", src, "-vn", "-ac", "2", "-ar", "44100", "-b:a", "256k", dst], check=True)
     os.remove(src)
-    raw = info.get("title") or "Brano da YouTube"
-    if info.get("artist") or info.get("creator"):
-        title, artist = clean_title(info.get("track") or raw), (info.get("artist") or info.get("creator")).split(",")[0].strip()
-    else:
-        title, artist = split_artist(raw)
-        if not artist:
-            artist = re.sub(r"\s*-\s*Topic$", "", info.get("channel") or info.get("uploader") or "").strip()
+    title, artist = yt_titles(info)
     set_info(sid, title=title, artist=artist, original="original.mp3", source="youtube", url=url, duration=info.get("duration"))
     log("Scaricato:", title)
 
@@ -768,6 +786,7 @@ class H(BaseHTTPRequestHandler):
                     return self.send(400, {"errore": "link non valido"})
                 sid = new_song("Da YouTube…", "youtube")
                 set_info(sid, url=url)
+                threading.Thread(target=fetch_yt_title, args=(sid, url), daemon=True).start()
                 enqueue("youtube", sid, url=url)
                 return self.send(200, {"id": sid})
             if len(p) == 4 and p[:2] == ["api", "brano"] and p[3] in ("separa", "testi"):
@@ -883,6 +902,8 @@ def resume_pending():
         if s.get("status") in ("in coda", "separo") and s.get("original"):
             enqueue("separa", s["id"], prio=1)
         elif s.get("status") in ("in coda", "scarico") and s.get("url"):
+            if (s.get("title") or "").startswith("Da YouTube"):
+                threading.Thread(target=fetch_yt_title, args=(s["id"], s["url"]), daemon=True).start()
             enqueue("youtube", s["id"], url=s["url"])
 
 

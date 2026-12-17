@@ -1,4 +1,3 @@
-Versione 2026.12.17.17
-- I download da YouTube partono subito, senza aspettare le separazioni in corso
-- I brani che aggiungete passano davanti ai lavori di fondo (riparazioni, riprese)
-- Messaggi di errore piu chiari quando YouTube blocca un video
+Versione 2026.12.17.18
+- Nuove voci nella colonna di sinistra: "In download" (brani in lavorazione) e "Da sistemare" (brani pronti non ancora in nessuna scaletta)
+- I link YouTube mostrano subito titolo e autore del brano invece di "Da YouTube..."

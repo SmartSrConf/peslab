@@ -1470,7 +1470,7 @@ function renderPl() {
   el.innerHTML = pl.brani.map((b, i) => {
     const it = lib.find(x => x.id === b.id), t = it ? it.title : '(brano eliminato)';
     const set = [(b.semi ? (b.semi > 0 ? '+' : '') + b.semi + ' st' : ''), (b.tempo && b.tempo !== 1 ? Math.round(b.tempo * 100) + '%' : '')].filter(Boolean).join(' · ') || 'originale';
-    return `<div class="li pli${i === plIdx && song && song.sid === b.id ? ' cur' : ''}" data-i="${i}"><span class="n">${i + 1}</span><b>${esc(t)}</b><span class="stt">${set}</span><span class="bt"><button data-pl="su" data-i="${i}" aria-label="Sposta su">▲</button><button data-pl="giu" data-i="${i}" aria-label="Sposta giù">▼</button><button data-pl="via" data-i="${i}" aria-label="Togli dalla scaletta">✕</button></span></div>`;
+    return `<div class="li pli${i === plIdx && song && song.sid === b.id ? ' cur' : ''}" data-i="${i}"><span class="n">${++pos}</span><b>${esc(t)}</b><span class="stt">${set}</span><span class="bt"><button data-pl="su" data-i="${i}" aria-label="Sposta su">▲</button><button data-pl="giu" data-i="${i}" aria-label="Sposta giù">▼</button><button data-pl="via" data-i="${i}" aria-label="Togli dalla scaletta">✕</button></span></div>`;
   }).join('');
 }
 function setTab(t) { libTab = t; $('#tabB').classList.toggle('on', t === 'b'); $('#tabS').classList.toggle('on', t === 's'); $('#plBar').hidden = t !== 's'; $('#libBar').hidden = t === 's'; renderLib(); }
@@ -1539,6 +1539,7 @@ function setView(v) {
 function showList() { $('#listView').hidden = false; $('#playerView').hidden = true; renderSide(); renderList(); }
 function showPlayer() { $('#listView').hidden = true; $('#playerView').hidden = false; $('#pvBack').hidden = !srv; $('#pvEdit').hidden = !srv; renderSide(); }
 function queue() {
+  if (VIEWS[curList]) return viewRows().filter(x => x.original).map(x => x.id);
   if (curList) { const pl = pls.scalette.find(x => x.id === curList); return pl ? pl.brani.map(b => b.id) : []; }
   return lib.filter(x => x.original).map(x => x.id);
 }
@@ -1557,6 +1558,14 @@ function plItems() {
   const list = [...pls.scalette].sort((a, b) => a.nome.localeCompare(b.nome, 'it', { sensitivity: 'base' })).filter(x => !q || x.nome.toLowerCase().includes(q));
   return list.map(x => `<button class="si${curList === x.id ? ' on' : ''}" data-l="${esc(x.id)}"><b>${esc(x.nome)}</b><small>${x.brani.length}</small></button>`).join('') || (q ? '<div class="muted small" style="padding:4px 10px">Nessuna scaletta trovata.</div>' : '');
 }
+const isWorking = x => !!x.job || x.pending || ['in coda', 'scarico', 'separo', 'errore'].includes(x.status);
+const VIEWS = { '@dl': ['Archivio', '⏳ In download', 'Brani che il computer sta scaricando, separando o trascrivendo (e quelli andati in errore).'], '@new': ['Archivio', '📥 Da sistemare', 'Brani pronti che non sono ancora in nessuna scaletta: normalizzali e spostali.'] };
+function viewRows() {
+  const inPlAll = new Set(pls.scalette.flatMap(p => p.brani.map(b => b.id)));
+  if (curList === '@dl') return lib.filter(isWorking);
+  if (curList === '@new') return lib.filter(x => x.status === 'pronto' && !x.job && !inPlAll.has(x.id));
+  return lib;
+}
 function renderSide() {
   const el = $('#side');
   if (!srv) { el.innerHTML = '<div class="sh">PesLab</div><div class="muted small" style="padding:0 8px">Apri un brano dal pulsante in alto o trascinalo qui. Con PesLab installato sul computer trovi qui archivio e scalette.</div>'; return; }
@@ -1568,7 +1577,11 @@ function renderSide() {
     h += `<span style="display:none"></span>`;
     h += ids.map((id, i) => { const x = lib.find(y => y.id === id); const [t, c] = stLabel(x); return `<button class="si${i === qIdx && song && song.sid === id ? ' on' : ''}" data-q="${i}"><span style="display:grid;min-width:0"><b>${esc(x ? x.title : '(eliminato)')}</b><small>${esc(x && x.artist || '')}</small></span><span class="st ${c}">${t}</span></button>`; }).join('');
   } else {
-    h += `<div class="sh">ARCHIVIO</div><button class="si${curList === '' ? ' on' : ''}" data-l=""><b>Tutti i brani</b><small>${lib.length}</small></button>`;
+    const inPlAll = new Set(pls.scalette.flatMap(p => p.brani.map(b => b.id)));
+    const nDl = lib.filter(isWorking).length, nNew = lib.filter(x => x.status === 'pronto' && !x.job && !inPlAll.has(x.id)).length;
+    h += `<div class="sh">ARCHIVIO</div><button class="si${curList === '' ? ' on' : ''}" data-l=""><b>Tutti i brani</b><small>${lib.length}</small></button>`
+      + `<button class="si${curList === '@dl' ? ' on' : ''}" data-l="@dl"><b>⏳ In download</b><small${nDl ? ' style="color:var(--acc)"' : ''}>${nDl}</small></button>`
+      + `<button class="si${curList === '@new' ? ' on' : ''}" data-l="@new"><b>📥 Da sistemare</b><small${nNew ? ' style="color:var(--acc)"' : ''}>${nNew}</small></button>`;
     const dupPl = pls.scalette.length - new Set(pls.scalette.map(p => artKey(p.nome) || p.nome.toLowerCase().trim())).size;
     h += `<div class="sh">SCALETTE</div>` + (dupPl > 0 && !plsWait ? `<button class="si" id="plMerge" style="color:var(--acc)"><b>Unisci scalette doppie</b><small>${dupPl}</small></button>` : '') + (plsWait ? '<div class="muted small" style="padding:0 10px">Le scalette stanno arrivando da iCloud…</div>' : '')
       + (pls.scalette.length > 6 ? `<input id="plSearch" type="search" placeholder="Cerca scaletta" aria-label="Cerca scaletta" value="${esc(plQ)}" style="border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:38px;padding:0 10px;font-size:15px;margin:0 4px 4px">` : '')
@@ -1615,13 +1628,13 @@ $('#side').addEventListener('dblclick', e => { const l = e.target.closest('[data
 $('#side').addEventListener('input', e => { if (e.target.id === 'plSearch') { plQ = e.target.value; $('#plItems').innerHTML = plItems(); } });
 $('#side').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'sideNew') { e.preventDefault(); $('#sideNewGo').click(); } });
 function renderList() {
-  const pl = curList && pls.scalette.find(x => x.id === curList), q = pl ? '' : $('#lvSearch').value.trim().toLowerCase();
-  $('#lvKind').textContent = pl ? 'Scaletta' : 'Archivio'; $('#lvTitle').textContent = pl ? pl.nome : 'Tutti i brani';
+  const pl = curList && pls.scalette.find(x => x.id === curList), q = pl ? '' : $('#lvSearch').value.trim().toLowerCase(), vw = VIEWS[curList];
+  $('#lvKind').textContent = pl ? 'Scaletta' : 'Archivio'; $('#lvTitle').textContent = pl ? pl.nome : vw ? vw[1] : 'Tutti i brani';
   const miss = pl ? pl.brani.filter(b => !lib.find(y => y.id === b.id)).length : 0;
   $('#lvClean').hidden = !miss; $('#lvClean').textContent = 'Togli i brani eliminati (' + miss + ')';
   $('#lvTools').hidden = !!pl; $('#lvPlTools').hidden = !pl; $('#lvRenBtn').hidden = !pl; $('#plAddBox').hidden = !pl; $('#lvSearch').hidden = !!pl;
-  const rows = pl ? pl.brani.map((b, i) => ({ i, b, x: lib.find(y => y.id === b.id) })) : lib.map((x, i) => ({ i, x }));
-  $('#lvCount').textContent = rows.length + ' brani';
+  const rows = pl ? pl.brani.map((b, i) => ({ i, b, x: lib.find(y => y.id === b.id) })) : viewRows().map(x => ({ i: lib.indexOf(x), x }));
+  $('#lvCount').textContent = rows.length + ' brani' + (vw ? ' · ' + vw[2] : '');
   const ar = k => sortBy.k === k ? (sortBy.dir > 0 ? ' ▲' : ' ▼') : '';
   const inPl = new Map();
   for (const p of pls.scalette) for (const b of p.brani) { const a = inPl.get(b.id) || []; if (!a.includes(p.nome)) a.push(p.nome); inPl.set(b.id, a); }
@@ -1633,6 +1646,7 @@ function renderList() {
     case 's': return ((inPl.get(x.id) || []).join(', ') || '\uffff').toLowerCase(); case 'st': return stLabel(x)[0];
     case 'b': return x.bpm ? x.bpm * (b.tempo || 1) : 1e9; case 'k': return x.key ? ((x.key.r + (b.semi || 0)) % 12 + 12) % 12 + x.key.q * 0.5 : 99; case 'd': return x.dur || 1e9; } return r.i; };
   const ordered = sortBy.k ? [...rows].sort((p, q2) => { const a = sv(p), c = sv(q2); return (a < c ? -1 : a > c ? 1 : 0) * sortBy.dir; }) : rows;
+  let pos = 0;
   h += ordered.filter(r => !q || (r.x && ((r.x.title || '') + ' ' + (r.x.artist || '')).toLowerCase().includes(q))).map(({ i, b, x }) => {
     const [t, c] = stLabel(x), semi = b ? b.semi || 0 : 0, tempo = b ? b.tempo || 1 : 1;
     const bpm = x && x.bpm ? Math.round(x.bpm * tempo) : '–', key = x && x.key ? keyLabel(x.key, semi) : '–', dur = x && x.dur ? fmt0(x.dur) : '–';
@@ -1642,7 +1656,7 @@ function renderList() {
     const sk = pl ? 'i' + i : (x && x.id);
     return `<div class="tr${song && x && song.sid === x.id ? ' cur' : ''}" data-r="${i}"><input type="checkbox" data-sel="${esc(sk)}" aria-label="Seleziona"${sel.has(sk) ? ' checked' : ''}><span class="n">${i + 1}</span><b>${esc(x ? x.title : '(brano eliminato)')}</b><span class="ar m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x && x.artist || '–')}</span><span class="sc m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc((x && inPl.get(x.id) || []).join(', '))}">${x && inPl.get(x.id) ? esc(inPl.get(x.id).join(', ')) : '<span style="color:var(--acc)">nessuna</span>'}</span><span class="stt2 m ${c}">${t}</span><span class="m">${bpm}</span><span class="m">${key}${semi ? ' <small>(' + (semi > 0 ? '+' : '') + semi + ')</small>' : ''}</span><span class="m">${dur}</span><span class="act">${act}</span></div>`;
   }).join('');
-  if (!rows.length) h += `<div class="muted" style="padding:16px">${pl ? 'Scaletta vuota: apri «Tutti i brani» e usa «+ Scaletta».' : 'Archivio vuoto: aggiungi i vostri MP3 o un link YouTube.'}</div>`;
+  if (!rows.length) h += `<div class="muted" style="padding:16px">${pl ? 'Scaletta vuota: apri «Tutti i brani» e usa «+ Scaletta».' : curList === '@dl' ? 'Nessun brano in lavorazione.' : curList === '@new' ? 'Tutto sistemato: ogni brano pronto è in almeno una scaletta.' : 'Archivio vuoto: aggiungi i vostri MP3 o un link YouTube.'}</div>`;
   $('#lvTable').innerHTML = h;
   applyCols();
   renderSel(!!pl);
@@ -1732,7 +1746,7 @@ function byArtist(ids) {
     status(n + ' brani sistemati in ' + plan.size + ' scalette per autore' + (nuove ? ' (' + nuove + ' create)' : '') + '.', null);
   });
 }
-$('#lvByArtist').onclick = () => byArtist(lib.map(x => x.id));
+$('#lvByArtist').onclick = () => byArtist(viewRows().map(x => x.id));
 $('#selArt').onclick = () => byArtist(selIds());
 // ---------- normalizzazione dei nomi ----------
 const JUNKW = 'ezmp3|official|ufficiale|videoclip|lyrics?|testo|audio|video|visualizer|remaster(?:ed)?|hd|hq|4k|karaoke|cover by|full album';
@@ -1792,7 +1806,7 @@ function normalize(ids) {
     closeModal(); sel.clear(); renderList(); renderSide(); refreshLib(); status(pick.length + ' nomi sistemati.', null);
   });
 }
-$('#lvNorm').onclick = () => normalize(lib.map(x => x.id));
+$('#lvNorm').onclick = () => normalize(viewRows().map(x => x.id));
 // ---------- doppioni ----------
 function dupKey(x, known) {
   const n = normName(x, known);
@@ -1929,7 +1943,7 @@ $('#lvTable').addEventListener('click', async e => {
   if (cb) { e.stopPropagation(); if (cb.checked) sel.add(cb.dataset.sel); else sel.delete(cb.dataset.sel); renderList(); return; }
   if (e.target.id === 'selAll') {
     const pl = curList && pls.scalette.find(x => x.id === curList), q = pl ? '' : $('#lvSearch').value.trim().toLowerCase();
-    const keys = pl ? pl.brani.map((b, i) => 'i' + i) : lib.filter(x => !q || ((x.title || '') + ' ' + (x.artist || '')).toLowerCase().includes(q)).map(x => x.id);
+    const keys = pl ? pl.brani.map((b, i) => 'i' + i) : viewRows().filter(x => !q || ((x.title || '') + ' ' + (x.artist || '')).toLowerCase().includes(q)).map(x => x.id);
     if (e.target.checked) keys.forEach(k => sel.add(k)); else keys.forEach(k => sel.delete(k));
     renderList(); return;
   }
@@ -1946,7 +1960,14 @@ $('#lvTable').addEventListener('click', async e => {
     if (delArm !== id) { delArm = id; renderList(); setTimeout(() => { if (delArm === id) { delArm = null; renderList(); } }, 4000); return; }
     delArm = null; const r = await fetch('api/brano/' + encodeURIComponent(id), { method: 'DELETE' }); const j = await r.json(); if (j.errore) status(j.errore, null); refreshLib(); return;
   }
-  const row = e.target.closest('[data-r]'); if (row) openQ(+row.dataset.r);
+  const row = e.target.closest('[data-r]');
+  if (row) {
+    const pl = curList && pls.scalette.find(x => x.id === curList), i = +row.dataset.r;
+    if (pl) { openQ(i); return; }
+    const x = lib[i]; if (!x) return;
+    const qi = queue().indexOf(x.id);
+    if (qi >= 0) openQ(qi); else openServerSong(x.id);
+  }
 });
 $('#lvSearch').addEventListener('input', renderList);
 $('#lvTable').addEventListener('dblclick', e => { const r = e.target.closest('[data-r]'); if (!r || e.target.closest('button,input,.rz')) return; const b = e.target.closest('b,.ar'); if (!b) return; e.preventDefault(); const pl = curList && pls.scalette.find(x => x.id === curList); const i = +r.dataset.r; const id = pl ? (pl.brani[i] || {}).id : (lib[i] || {}).id; if (id) editMeta(id); });
@@ -1959,7 +1980,7 @@ $('#lvDel').onclick = () => { if (!lvDelArm) { lvDelArm = true; $('#lvDel').text
 async function openQ(i) {
   const ids = queue(); if (i < 0 || i >= ids.length) return;
   qIdx = i; showPlayer(); setView('testi');
-  if (curList) { curPl = curList; await plOpen(i); } else { plIdx = -1; await openServerSong(ids[i]); }
+  if (curList && !VIEWS[curList]) { curPl = curList; await plOpen(i); } else { plIdx = -1; await openServerSong(ids[i]); }
   qIdx = i; renderSide();
 }
 $('#pvBack').onclick = showList;
