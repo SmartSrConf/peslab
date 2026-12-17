@@ -1,2 +1,3 @@
-Versione 2026.12.17.14
-- Corretto: aprendo una scaletta dopo aver cercato in "Tutti i brani" l elenco risultava vuoto
+Versione 2026.12.17.15
+- "Unisci scalette doppie": compare nella colonna di sinistra quando ci sono scalette con lo stesso nome e le unisce in una sola senza perdere brani
+- Corretto: scaletta vuota dopo una ricerca

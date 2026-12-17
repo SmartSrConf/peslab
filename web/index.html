@@ -1563,7 +1563,8 @@ function renderSide() {
     h += ids.map((id, i) => { const x = lib.find(y => y.id === id); const [t, c] = stLabel(x); return `<button class="si${i === qIdx && song && song.sid === id ? ' on' : ''}" data-q="${i}"><span style="display:grid;min-width:0"><b>${esc(x ? x.title : '(eliminato)')}</b><small>${esc(x && x.artist || '')}</small></span><span class="st ${c}">${t}</span></button>`; }).join('');
   } else {
     h += `<div class="sh">ARCHIVIO</div><button class="si${curList === '' ? ' on' : ''}" data-l=""><b>Tutti i brani</b><small>${lib.length}</small></button>`;
-    h += `<div class="sh">SCALETTE</div>` + (plsWait ? '<div class="muted small" style="padding:0 10px">Le scalette stanno arrivando da iCloud…</div>' : '') + pls.scalette.map(x => `<button class="si${curList === x.id ? ' on' : ''}" data-l="${esc(x.id)}"><b>${esc(x.nome)}</b><small>${x.brani.length}</small></button>`).join('');
+    const dupPl = pls.scalette.length - new Set(pls.scalette.map(p => artKey(p.nome) || p.nome.toLowerCase().trim())).size;
+    h += `<div class="sh">SCALETTE</div>` + (dupPl > 0 && !plsWait ? `<button class="si" id="plMerge" style="color:var(--acc)"><b>Unisci scalette doppie</b><small>${dupPl}</small></button>` : '') + (plsWait ? '<div class="muted small" style="padding:0 10px">Le scalette stanno arrivando da iCloud…</div>' : '') + pls.scalette.map(x => `<button class="si${curList === x.id ? ' on' : ''}" data-l="${esc(x.id)}"><b>${esc(x.nome)}</b><small>${x.brani.length}</small></button>`).join('');
     h += `<div class="new"><input id="sideNew" placeholder="Nuova scaletta" aria-label="Nome nuova scaletta"><button id="sideNewGo" aria-label="Crea scaletta">+</button></div><span style="flex:1"></span><button class="si" id="svcBtn"><b>⚙ Service</b><small>${esc(srv.versione || '')}${svcNew ? ' · <span style="color:var(--acc)">aggiornamento!</span>' : ''}</small></button>`;
   }
   if (inPlayer) h += `<span style="flex:1"></span><button class="si" id="svcBtn"><b>⚙ Service</b><small>${esc(srv.versione || '')}${svcNew ? ' · <span style="color:var(--acc)">aggiornamento!</span>' : ''}</small></button>`;
@@ -1573,6 +1574,7 @@ $('#side').addEventListener('click', e => {
   const l = e.target.closest('[data-l]'); if (l) { sel.clear(); $('#lvSearch').value = ''; curList = l.dataset.l; curPl = curList || curPl; showList(); return; }
   const q = e.target.closest('[data-q]'); if (q) { openQ(+q.dataset.q); return; }
   if (e.target.closest('#sideBack')) { showList(); return; }
+  if (e.target.closest('#plMerge')) { mergePls(); return; }
   if (e.target.closest('#sideNewGo')) { const n = $('#sideNew').value.trim() || 'Scaletta ' + (pls.scalette.length + 1); const pl = { id: 's' + Date.now().toString(36), nome: n, brani: [] }; pls.scalette.push(pl); savePls(); curList = pl.id; curPl = pl.id; showList(); }
 });
 let svcNew = false;
@@ -1863,6 +1865,26 @@ $('#selRem').onclick = () => {
   const idx = new Set([...sel].map(k => +k.slice(1)));
   pl.brani = pl.brani.filter((b, i) => !idx.has(i)); plIdx = -1; sel.clear(); savePls(); renderList(); renderSide();
 };
+function mergePls() {
+  const groups = new Map();
+  for (const p of pls.scalette) { const k = artKey(p.nome) || p.nome.toLowerCase().trim(); (groups.get(k) || groups.set(k, []).get(k)).push(p); }
+  const dup = [...groups.values()].filter(g => g.length > 1);
+  if (!dup.length) return;
+  const html = dup.map(g => `<div>${esc(g[0].nome)} <span class="muted">· ${g.length} copie, ${g.map(p => p.brani.length).join(' + ')} brani</span></div>`).join('')
+    + '<div class="muted small">Per ogni nome resta una sola scaletta con tutti i brani delle copie, senza ripetizioni. Tonalità e velocità salvate vengono mantenute.</div><button id="mrgGo" class="on" style="min-height:46px">Unisci</button>';
+  modal('Unisci scalette doppie', html, e => {
+    if (!e.target.closest('#mrgGo')) return;
+    let moved = 0;
+    for (const g of dup) {
+      const keep = g.sort((a, b) => b.brani.length - a.brani.length)[0], have = new Set(keep.brani.map(b => b.id));
+      for (const p of g) if (p !== keep) for (const b of p.brani) if (!have.has(b.id)) { keep.brani.push(b); have.add(b.id); moved++; }
+      pls.scalette = pls.scalette.filter(p => p === keep || !g.includes(p));
+      if (g.some(p => p.id === curList)) curList = keep.id;
+    }
+    savePls(); closeModal(); renderSide(); if (!$('#listView').hidden) renderList();
+    status(dup.length + ' scalette unite' + (moved ? ', ' + moved + ' brani recuperati dalle copie' : '') + '.', null);
+  });
+}
 function renamePlaylist() {
   const pl = pls.scalette.find(x => x.id === curList); if (!pl) return;
   modal('Rinomina scaletta', `<input id="mdName" style="border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:44px;padding:0 10px;font-size:16px"><button id="mdOk" class="on">Salva</button>`, e => {
