@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.17.27"
+VERSION = "2026.12.17.28"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -609,7 +609,7 @@ def cloud_separate(sid, orig, tmp, tok, model):
     while pr.get("status") not in ("succeeded", "failed", "canceled"):
         if time.time() - t0 > 1200:
             raise RuntimeError("tempo scaduto")
-        job_update(sid, "separo su Internet (" + str(pr.get("status")) + ")", min(90, int((time.time() - t0) / 1.2)))
+        job_update(sid, "separo su Internet (" + str(pr.get("status")) + ")", min(0.9, (time.time() - t0) / 150))
         time.sleep(4)
         pr = _rep(tok, "GET", pr["urls"]["get"])
     if pr["status"] != "succeeded":
@@ -619,6 +619,8 @@ def cloud_separate(sid, orig, tmp, tok, model):
     def walk(o, key=""):
         if isinstance(o, str) and o.startswith("http"):
             pairs.append((key, o))
+        elif isinstance(o, dict) and isinstance(o.get("name"), str) and isinstance(o.get("audio"), str):
+            pairs.append((o["name"], o["audio"]))
         elif isinstance(o, dict):
             for k, v in o.items():
                 walk(v, str(k))
@@ -641,7 +643,7 @@ def cloud_separate(sid, orig, tmp, tok, model):
     sd = os.path.join(song_dir(sid), "stems")
     os.makedirs(sd, exist_ok=True)
     got = {}
-    job_update(sid, "scarico le tracce", 95)
+    job_update(sid, "scarico le tracce", 0.95)
     for name, u in out.items():
         if not u or not isinstance(u, str) or name not in STEM_ORDER:
             continue
