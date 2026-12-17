@@ -1,4 +1,4 @@
-Versione 2026.12.17.24
+Versione 2026.12.17.25
 - Diagnostica della separazione su Internet
 
 Versione 2026.12.17.23

@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.17.24"
+VERSION = "2026.12.17.25"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -579,14 +579,18 @@ def cloud_separate(sid, orig, tmp, tok, model):
              "Content-Type: audio/mpeg\r\n\r\n") % b).encode() + open(mp3, "rb").read() + ("\r\n--%s--\r\n" % b).encode()
     f = _rep(tok, "POST", "/files", body, "multipart/form-data; boundary=" + b, timeout=600)
     audio = f["urls"]["get"]
-    ver = _rep(tok, "GET", "/models/" + REPLICATE_MODEL)["latest_version"]["id"]
-    inp = {"audio": audio, "model": model, "output_format": "mp3", "mp3_bitrate": 256}
+    lv = _rep(tok, "GET", "/models/" + REPLICATE_MODEL)["latest_version"]
+    ver = lv["id"]
     try:
-        pr = _rep(tok, "POST", "/predictions", {"version": ver, "input": inp})
-    except RuntimeError as e:
-        if "422" not in str(e):
-            raise
-        pr = _rep(tok, "POST", "/predictions", {"version": ver, "input": {"audio": audio, "model": model}})
+        props = lv["openapi_schema"]["components"]["schemas"]["Input"]["properties"]
+    except Exception:
+        props = {}
+    inp = {"audio": audio}
+    for k, v in (("model", model), ("output_format", "mp3"), ("format", "mp3"), ("mp3_bitrate", 256)):
+        if k in props:
+            inp[k] = v
+    log("Replicate versione", ver[:8], "parametri", sorted(props))
+    pr = _rep(tok, "POST", "/predictions", {"version": ver, "input": inp})
     t0 = time.time()
     while pr.get("status") not in ("succeeded", "failed", "canceled"):
         if time.time() - t0 > 1200:
@@ -606,10 +610,16 @@ def cloud_separate(sid, orig, tmp, tok, model):
     for name, u in out.items():
         if not u or not isinstance(u, str) or name not in STEM_ORDER:
             continue
-        p = os.path.join(tmp, name + ".mp3")
+        ext = os.path.splitext(u.split("?")[0])[1] or ".bin"
+        raw = os.path.join(tmp, "r_" + name + ext)
         req = urllib.request.Request(u, headers={"Authorization": "Bearer " + tok, "User-Agent": "PesLab"})
-        with urllib.request.urlopen(req, timeout=300) as r, open(p, "wb") as w:
+        with urllib.request.urlopen(req, timeout=300) as r, open(raw, "wb") as w:
             shutil.copyfileobj(r, w)
+        p = os.path.join(tmp, name + ".mp3")
+        if ext.lower() == ".mp3":
+            shutil.move(raw, p)
+        else:
+            subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", raw, "-b:a", "256k", p], check=True)
         got[name] = p
     if not got:
         raise RuntimeError("nessuna traccia ricevuta")
