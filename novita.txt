@@ -1,4 +1,3 @@
-Versione 2026.12.17.12
-- Riparazione automatica delle schede dei brani rimaste incomplete (titolo minuscolo come "10 claudio baglioni ...")
-- Titolo e autore ricostruiti dai dati del file MP3 quando ci sono
-- Corretto il difetto che sul Mac rovinava le schede dei brani non ancora scaricati da iCloud
+Versione 2026.12.17.13
+- Niente piu lavori doppi: un brano non viene separato due volte
+- "Normalizza nomi" toglie anche "ezmp3cc" scritto senza punto

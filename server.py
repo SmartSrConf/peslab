@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.17.12"
+VERSION = "2026.12.17.13"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -265,8 +265,19 @@ def new_song(title, source):
     return sid
 
 
+REPAIR_LOCK = threading.Lock()
+
+
 def repair_info(name, d, inf):
     """Ricostruisce una scheda rimasta incompleta partendo dai file presenti nella cartella."""
+    with REPAIR_LOCK:
+        cur = read_json(os.path.join(d, "info.json")) or {}
+        if cur.get("original"):
+            return cur                  # già riparata da un'altra richiesta
+        return _repair_info(name, d, inf)
+
+
+def _repair_info(name, d, inf):
     try:
         files = os.listdir(d)
     except OSError:
@@ -283,6 +294,7 @@ def repair_info(name, d, inf):
     base = inf.get("title") or name
     if not t:   # titolo ricavato dal nome della cartella: toglie numero di traccia e codice YouTube
         base = re.sub(r"\s+(?=[a-z0-9]*\d)[a-z0-9]{11}$", "", base.replace("-", " ")).strip()
+        base = re.sub(r"\s*ezmp3\s*cc\b", "", base, flags=re.I).strip()
         rest = re.sub(r"^\d{1,2}\s+", "", base)
         if rest != base and len(rest.split()) >= 2:
             base = rest
@@ -380,6 +392,8 @@ def import_loose_files():
 
 # ---------- lavori ----------
 def enqueue(kind, sid, **kw):
+    if sid in JOBS and kind != "testi":
+        return                          # già in coda: niente lavori doppi
     JOBS[sid] = {"fase": "in coda", "progress": 0, "tipo": kind}
     Q.put((kind, sid, kw))
 
