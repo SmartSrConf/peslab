@@ -1,3 +1,3 @@
-Versione 2026.12.17.8
-- Pulsante "Scalette per autore": mette ogni brano nella scaletta del suo autore, creandola se non esiste
-- Funziona su tutto l archivio o solo sui brani selezionati, con anteprima prima di procedere
+Versione 2026.12.17.9
+- Ordinamento: clic sull intestazione di una colonna per A-Z, di nuovo per Z-A, una terza volta per tornare all ordine normale
+- Imposta autore su piu brani insieme: seleziona i brani e premi "Imposta autore..."
