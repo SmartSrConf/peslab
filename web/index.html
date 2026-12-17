@@ -1551,6 +1551,12 @@ function stLabel(x) {
   if (x.pending) return ['in arrivo da iCloud…', ''];
   return [esc(x.status || ''), ''];
 }
+let plQ = '';
+function plItems() {
+  const q = plQ.trim().toLowerCase();
+  const list = [...pls.scalette].sort((a, b) => a.nome.localeCompare(b.nome, 'it', { sensitivity: 'base' })).filter(x => !q || x.nome.toLowerCase().includes(q));
+  return list.map(x => `<button class="si${curList === x.id ? ' on' : ''}" data-l="${esc(x.id)}"><b>${esc(x.nome)}</b><small>${x.brani.length}</small></button>`).join('') || (q ? '<div class="muted small" style="padding:4px 10px">Nessuna scaletta trovata.</div>' : '');
+}
 function renderSide() {
   const el = $('#side');
   if (!srv) { el.innerHTML = '<div class="sh">PesLab</div><div class="muted small" style="padding:0 8px">Apri un brano dal pulsante in alto o trascinalo qui. Con PesLab installato sul computer trovi qui archivio e scalette.</div>'; return; }
@@ -1564,7 +1570,9 @@ function renderSide() {
   } else {
     h += `<div class="sh">ARCHIVIO</div><button class="si${curList === '' ? ' on' : ''}" data-l=""><b>Tutti i brani</b><small>${lib.length}</small></button>`;
     const dupPl = pls.scalette.length - new Set(pls.scalette.map(p => artKey(p.nome) || p.nome.toLowerCase().trim())).size;
-    h += `<div class="sh">SCALETTE</div>` + (dupPl > 0 && !plsWait ? `<button class="si" id="plMerge" style="color:var(--acc)"><b>Unisci scalette doppie</b><small>${dupPl}</small></button>` : '') + (plsWait ? '<div class="muted small" style="padding:0 10px">Le scalette stanno arrivando da iCloud…</div>' : '') + pls.scalette.map(x => `<button class="si${curList === x.id ? ' on' : ''}" data-l="${esc(x.id)}"><b>${esc(x.nome)}</b><small>${x.brani.length}</small></button>`).join('');
+    h += `<div class="sh">SCALETTE</div>` + (dupPl > 0 && !plsWait ? `<button class="si" id="plMerge" style="color:var(--acc)"><b>Unisci scalette doppie</b><small>${dupPl}</small></button>` : '') + (plsWait ? '<div class="muted small" style="padding:0 10px">Le scalette stanno arrivando da iCloud…</div>' : '')
+      + (pls.scalette.length > 6 ? `<input id="plSearch" type="search" placeholder="Cerca scaletta" aria-label="Cerca scaletta" value="${esc(plQ)}" style="border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:38px;padding:0 10px;font-size:15px;margin:0 4px 4px">` : '')
+      + `<div id="plItems">${plItems()}</div>`;
     h += `<div class="new"><input id="sideNew" placeholder="Nuova scaletta" aria-label="Nome nuova scaletta"><button id="sideNewGo" aria-label="Crea scaletta">+</button></div><span style="flex:1"></span><button class="si" id="svcBtn"><b>⚙ Service</b><small>${esc(srv.versione || '')}${svcNew ? ' · <span style="color:var(--acc)">aggiornamento!</span>' : ''}</small></button>`;
   }
   if (inPlayer) h += `<span style="flex:1"></span><button class="si" id="svcBtn"><b>⚙ Service</b><small>${esc(srv.versione || '')}${svcNew ? ' · <span style="color:var(--acc)">aggiornamento!</span>' : ''}</small></button>`;
@@ -1604,6 +1612,7 @@ async function svcOpen() {
 }
 $('#side').addEventListener('click', e => { if (e.target.closest('#svcBtn')) svcOpen(); });
 $('#side').addEventListener('dblclick', e => { const l = e.target.closest('[data-l]'); if (l && l.dataset.l) { curList = l.dataset.l; showList(); renamePlaylist(); } });
+$('#side').addEventListener('input', e => { if (e.target.id === 'plSearch') { plQ = e.target.value; $('#plItems').innerHTML = plItems(); } });
 $('#side').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'sideNew') { e.preventDefault(); $('#sideNewGo').click(); } });
 function renderList() {
   const pl = curList && pls.scalette.find(x => x.id === curList), q = pl ? '' : $('#lvSearch').value.trim().toLowerCase();
