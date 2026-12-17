@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.17.25"
+VERSION = "2026.12.17.26"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -554,6 +554,7 @@ def yt_vid(url):
 CLOUD_ERR = None
 REPLICATE = "https://api.replicate.com/v1"
 REPLICATE_MODEL = "ryan5453/demucs"
+REPLICATE_6S = "b26a4313b4d75983d60657f80dfa93b9beb354f6e4fa29ecd27ffe14d60117f6"
 
 
 def _rep(tok, method, url, data=None, ctype="application/json", timeout=120):
@@ -579,18 +580,31 @@ def cloud_separate(sid, orig, tmp, tok, model):
              "Content-Type: audio/mpeg\r\n\r\n") % b).encode() + open(mp3, "rb").read() + ("\r\n--%s--\r\n" % b).encode()
     f = _rep(tok, "POST", "/files", body, "multipart/form-data; boundary=" + b, timeout=600)
     audio = f["urls"]["get"]
-    lv = _rep(tok, "GET", "/models/" + REPLICATE_MODEL)["latest_version"]
-    ver = lv["id"]
+    pr = None
+    # 1) versione del modello che ha ancora htdemucs_6s (6 tracce)
     try:
-        props = lv["openapi_schema"]["components"]["schemas"]["Input"]["properties"]
-    except Exception:
-        props = {}
-    inp = {"audio": audio}
-    for k, v in (("model", model), ("output_format", "mp3"), ("format", "mp3"), ("mp3_bitrate", 256)):
-        if k in props:
-            inp[k] = v
-    log("Replicate versione", ver[:8], "parametri", sorted(props))
-    pr = _rep(tok, "POST", "/predictions", {"version": ver, "input": inp})
+        pr = _rep(tok, "POST", "/predictions", {"version": REPLICATE_6S, "input": {"audio": audio, "model": model, "output_format": "mp3", "mp3_bitrate": 256}})
+        log("Replicate: uso la versione a 6 tracce")
+    except RuntimeError as e:
+        log("Versione a 6 tracce non disponibile:", str(e)[:200])
+    # 2) altrimenti l'ultima versione, con i parametri che accetta
+    if pr is None:
+        lv = _rep(tok, "GET", "/models/" + REPLICATE_MODEL)["latest_version"]
+        try:
+            props = lv["openapi_schema"]["components"]["schemas"]["Input"]["properties"]
+        except Exception:
+            props = {}
+        inp = {"audio": audio}
+        for k, v in (("model", model), ("output_format", "mp3"), ("format", "mp3"), ("mp3_bitrate", 256)):
+            if k in props:
+                inp[k] = v
+        try:
+            pr = _rep(tok, "POST", "/predictions", {"version": lv["id"], "input": inp})
+        except RuntimeError as e:
+            if "422" not in str(e):
+                raise
+            inp.pop("model", None)   # il modello accetta solo htdemucs: 4 tracce
+            pr = _rep(tok, "POST", "/predictions", {"version": lv["id"], "input": inp})
     t0 = time.time()
     while pr.get("status") not in ("succeeded", "failed", "canceled"):
         if time.time() - t0 > 1200:
