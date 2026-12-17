@@ -1,4 +1,2 @@
-Versione 2026.12.17.5
-- Corretti i brani con lettere accentate nel nome (es. "Mai più come te"): ora si importano, si aprono e si eliminano
-- Le cartelle vuote lasciate da importazioni fallite spariscono da sole
-- Un file che non si riesce a importare non viene piu ritentato all infinito
+Versione 2026.12.17.6
+- Logo del Trio Pes Band come icona della pagina (scheda del browser e icona su iPhone)
