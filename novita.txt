@@ -1,2 +1,6 @@
+Versione 2026.12.17.22
+- Separazione su Internet (Replicate) se in config.json c'è il codice "separazione_cloud"; se non va, separa sul computer
+- Un link YouTube già in archivio non viene più scaricato due volte
+
 Versione 2026.12.17.21
 - Lavoro di squadra: un computer libero prende i brani in coda degli altri computer, cosi lavorano in parallelo

@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.17.21"
+VERSION = "2026.12.17.22"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -23,6 +23,7 @@ DEFAULT_CFG = {
     "modello_testi": "small",            # tiny / base / small / medium
     "trascrivi_testi_automaticamente": True,
     "aggiornamenti_repo": "SmartSrConf/peslab",   # repository GitHub con le nuove versioni
+    "separazione_cloud": "",                       # codice Replicate (r8_...): separa su Internet
     "aggiornamenti_token": "",                     # solo se il repository è privato
 }
 STEM_ORDER = ["vocals", "drums", "bass", "guitar", "piano", "other"]
@@ -513,6 +514,15 @@ def do_separate(sid):
     try:
         wav = os.path.join(tmp, "brano.wav")
         subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", orig, "-vn", "-ac", "2", "-ar", "44100", wav], check=True)
+        tok = (CFG.get("separazione_cloud") or "").strip()
+        if tok:
+            try:
+                stems = cloud_separate(sid, orig, tmp, tok, model)
+                set_info(sid, status="pronto", stems=stems, model=model + " (internet)", separated=time.time(), error=None)
+                log("Separato su Internet:", inf.get("title"), stems)
+                return
+            except Exception as e:
+                log("Separazione su Internet non riuscita, passo al computer:", str(e)[:300])
         dev = device()
         ok = run_demucs(sid, wav, tmp, model, dev)
         if not ok and dev != "cpu":
@@ -531,6 +541,79 @@ def do_separate(sid):
         log("Separato:", inf.get("title"), stems)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def yt_vid(url):
+    m = re.search(r"(?:v=|youtu\.be/|shorts/|embed/)([A-Za-z0-9_-]{11})", url or "")
+    return m.group(1) if m else None
+
+
+REPLICATE = "https://api.replicate.com/v1"
+REPLICATE_MODEL = "ryan5453/demucs"
+
+
+def _rep(tok, method, url, data=None, ctype="application/json", timeout=120):
+    import urllib.request
+    if isinstance(data, (dict, list)):
+        data = json.dumps(data).encode()
+    req = urllib.request.Request(url if url.startswith("http") else REPLICATE + url, data=data, method=method,
+                                 headers={"Authorization": "Bearer " + tok, "Content-Type": ctype, "User-Agent": "PesLab"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        raise RuntimeError("Replicate %s: %s" % (e.code, e.read()[:300].decode("utf-8", "replace")))
+
+
+def cloud_separate(sid, orig, tmp, tok, model):
+    import urllib.request
+    job_update(sid, "invio il brano a Internet", 0)
+    mp3 = os.path.join(tmp, "invio.mp3")
+    subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", orig, "-vn", "-ac", "2", "-ar", "44100", "-b:a", "256k", mp3], check=True)
+    b = "----peslab" + uuid.uuid4().hex
+    body = (("--%s\r\nContent-Disposition: form-data; name=\"content\"; filename=\"brano.mp3\"\r\n"
+             "Content-Type: audio/mpeg\r\n\r\n") % b).encode() + open(mp3, "rb").read() + ("\r\n--%s--\r\n" % b).encode()
+    f = _rep(tok, "POST", "/files", body, "multipart/form-data; boundary=" + b, timeout=600)
+    audio = f["urls"]["get"]
+    ver = _rep(tok, "GET", "/models/" + REPLICATE_MODEL)["latest_version"]["id"]
+    inp = {"audio": audio, "model": model, "output_format": "mp3", "mp3_bitrate": 256}
+    try:
+        pr = _rep(tok, "POST", "/predictions", {"version": ver, "input": inp})
+    except RuntimeError as e:
+        if "422" not in str(e):
+            raise
+        pr = _rep(tok, "POST", "/predictions", {"version": ver, "input": {"audio": audio, "model": model}})
+    t0 = time.time()
+    while pr.get("status") not in ("succeeded", "failed", "canceled"):
+        if time.time() - t0 > 1200:
+            raise RuntimeError("tempo scaduto")
+        job_update(sid, "separo su Internet (" + str(pr.get("status")) + ")", min(90, int((time.time() - t0) / 1.2)))
+        time.sleep(4)
+        pr = _rep(tok, "GET", pr["urls"]["get"])
+    if pr["status"] != "succeeded":
+        raise RuntimeError(str(pr.get("error") or pr["status"])[:300])
+    out = pr.get("output") or {}
+    if isinstance(out, list):
+        out = {os.path.splitext(os.path.basename(u.split("?")[0]))[0]: u for u in out}
+    sd = os.path.join(song_dir(sid), "stems")
+    os.makedirs(sd, exist_ok=True)
+    got = {}
+    job_update(sid, "scarico le tracce", 95)
+    for name, u in out.items():
+        if not u or not isinstance(u, str) or name not in STEM_ORDER:
+            continue
+        p = os.path.join(tmp, name + ".mp3")
+        req = urllib.request.Request(u, headers={"Authorization": "Bearer " + tok, "User-Agent": "PesLab"})
+        with urllib.request.urlopen(req, timeout=300) as r, open(p, "wb") as w:
+            shutil.copyfileobj(r, w)
+        got[name] = p
+    if not got:
+        raise RuntimeError("nessuna traccia ricevuta")
+    stems = []
+    for name in sorted(got, key=STEM_ORDER.index):
+        shutil.move(got[name], os.path.join(sd, name + ".mp3"))
+        stems.append(name + ".mp3")
+    return stems
 
 
 def run_demucs(sid, wav, out, model, dev):
@@ -790,6 +873,11 @@ class H(BaseHTTPRequestHandler):
                 url = (json.loads(self.body() or b"{}").get("url") or "").strip()
                 if not re.match(r"^https?://", url):
                     return self.send(400, {"errore": "link non valido"})
+                vid = yt_vid(url)
+                if vid:
+                    for o in list_songs():
+                        if o.get("url") and yt_vid(o["url"]) == vid:
+                            return self.send(200, {"id": o["id"], "esistente": True})
                 sid = new_song("Da YouTube…", "youtube")
                 set_info(sid, url=url)
                 threading.Thread(target=fetch_yt_title, args=(sid, url), daemon=True).start()
