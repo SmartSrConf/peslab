@@ -1,2 +1,2 @@
-Versione 2026.12.17.6
-- Logo del Trio Pes Band come icona della pagina (scheda del browser e icona su iPhone)
+Versione 2026.12.17.7
+- Modifica titolo e autore direttamente dall elenco: pulsante matita su ogni riga, oppure doppio clic sul titolo o sull artista

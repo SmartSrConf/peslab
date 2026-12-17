@@ -62,7 +62,7 @@ body{padding-bottom:128px}
 .lvh h2{font-size:clamp(28px,4vw,44px)}.lvh .sp{flex:1}
 .lvh input{border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:42px;padding:0 12px;font-size:16px;min-width:14em}
 .tb{display:grid;gap:2px}
-.tr{display:grid;grid-template-columns:var(--cols,1.6rem 2.2rem minmax(0,1fr) 10rem 10rem 8rem 3.5rem 4.5rem 3.5rem 11rem);gap:12px;align-items:center;padding:8px 10px;border-radius:10px;cursor:pointer}
+.tr{display:grid;grid-template-columns:var(--cols,1.6rem 2.2rem minmax(0,1fr) 10rem 10rem 8rem 3.5rem 4.5rem 3.5rem 13.5rem);gap:12px;align-items:center;padding:8px 10px;border-radius:10px;cursor:pointer}
 .tr:hover{background:var(--panel)}.tr.cur{background:var(--panel);box-shadow:inset 3px 0 0 var(--acc)}
 .tr.hd{cursor:default;color:var(--mute);font-size:13px;border-bottom:1px solid var(--line);border-radius:0}.tr.hd:hover{background:none}
 .tr .n{color:var(--mute);font-variant-numeric:tabular-nums}.tr b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1619,8 +1619,9 @@ function renderList() {
   h += rows.filter(r => !q || (r.x && ((r.x.title || '') + ' ' + (r.x.artist || '')).toLowerCase().includes(q))).map(({ i, b, x }) => {
     const [t, c] = stLabel(x), semi = b ? b.semi || 0 : 0, tempo = b ? b.tempo || 1 : 1;
     const bpm = x && x.bpm ? Math.round(x.bpm * tempo) : '–', key = x && x.key ? keyLabel(x.key, semi) : '–', dur = x && x.dur ? fmt0(x.dur) : '–';
-    const act = pl ? `<button data-addto="${esc(b.id)}" title="Aggiungi anche a un’altra scaletta">+</button><button data-pl="su" data-i="${i}" aria-label="Sposta su">▲</button><button data-pl="giu" data-i="${i}" aria-label="Sposta giù">▼</button><button data-pl="via" data-i="${i}" aria-label="Togli">✕</button>`
-      : `<button data-addto="${esc(x.id)}">+ Scaletta</button><button data-del="${esc(x.id)}">${delArm === x.id ? 'Conferma' : 'Elimina'}</button>`;
+    const edit = x && !x.pending ? `<button data-edit="${esc(x.id)}" title="Modifica titolo e autore" aria-label="Modifica titolo e autore">✎</button>` : '';
+    const act = edit + (pl ? `<button data-addto="${esc(b.id)}" title="Aggiungi anche a un’altra scaletta">+</button><button data-pl="su" data-i="${i}" aria-label="Sposta su">▲</button><button data-pl="giu" data-i="${i}" aria-label="Sposta giù">▼</button><button data-pl="via" data-i="${i}" aria-label="Togli">✕</button>`
+      : `<button data-addto="${esc(x.id)}">+ Scaletta</button><button data-del="${esc(x.id)}">${delArm === x.id ? 'Conferma' : 'Elimina'}</button>`);
     const sk = pl ? 'i' + i : (x && x.id);
     return `<div class="tr${song && x && song.sid === x.id ? ' cur' : ''}" data-r="${i}"><input type="checkbox" data-sel="${esc(sk)}" aria-label="Seleziona"${sel.has(sk) ? ' checked' : ''}><span class="n">${i + 1}</span><b>${esc(x ? x.title : '(brano eliminato)')}</b><span class="ar m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x && x.artist || '–')}</span><span class="sc m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc((x && inPl.get(x.id) || []).join(', '))}">${x && inPl.get(x.id) ? esc(inPl.get(x.id).join(', ')) : '<span style="color:var(--acc)">nessuna</span>'}</span><span class="stt2 m ${c}">${t}</span><span class="m">${bpm}</span><span class="m">${key}${semi ? ' <small>(' + (semi > 0 ? '+' : '') + semi + ')</small>' : ''}</span><span class="m">${dur}</span><span class="act">${act}</span></div>`;
   }).join('');
@@ -1631,7 +1632,7 @@ function renderList() {
 }
 let sel = new Set(), selCtx = null;
 // ---------- colonne allargabili ----------
-const COLDEF = [26, 35, 300, 160, 160, 128, 56, 72, 56, 176];
+const COLDEF = [26, 35, 300, 160, 160, 128, 56, 72, 56, 216];
 let cols = (() => { try { const c = JSON.parse(localStorage.getItem('peslab:cols') || 'null'); if (Array.isArray(c) && c.length === COLDEF.length) return c; } catch (e) {} return null; })();
 function applyCols() { if (cols && innerWidth > 1200) $('#lvTable').style.setProperty('--cols', cols.map(x => x + 'px').join(' ')); else $('#lvTable').style.removeProperty('--cols'); }
 addEventListener('resize', applyCols);
@@ -1726,6 +1727,7 @@ $('#plFindRes').addEventListener('click', e => {
   status('Aggiunto a «' + pl.nome + '».', null);
 });
 $('#lvTable').addEventListener('click', async e => {
+  const ed = e.target.closest('[data-edit]'); if (ed) { e.stopPropagation(); editMeta(ed.dataset.edit); return; }
   const cb = e.target.closest('[data-sel]');
   if (cb) { e.stopPropagation(); if (cb.checked) sel.add(cb.dataset.sel); else sel.delete(cb.dataset.sel); renderList(); return; }
   if (e.target.id === 'selAll') {
@@ -1750,6 +1752,7 @@ $('#lvTable').addEventListener('click', async e => {
   const row = e.target.closest('[data-r]'); if (row) openQ(+row.dataset.r);
 });
 $('#lvSearch').addEventListener('input', renderList);
+$('#lvTable').addEventListener('dblclick', e => { const r = e.target.closest('[data-r]'); if (!r || e.target.closest('button,input,.rz')) return; const b = e.target.closest('b,.ar'); if (!b) return; e.preventDefault(); const pl = curList && pls.scalette.find(x => x.id === curList); const i = +r.dataset.r; const id = pl ? (pl.brani[i] || {}).id : (lib[i] || {}).id; if (id) editMeta(id); });
 $('#lvAdd').onclick = () => $('#libFiles').click();
 $('#lvYtGo').onclick = () => { const u = $('#lvYt').value.trim(); if (/^https?:\/\//.test(u)) { ytDownload(u); $('#lvYt').value = ''; } else status('Incolla un link completo (https://…)', null); };
 
@@ -1763,7 +1766,22 @@ async function openQ(i) {
   qIdx = i; renderSide();
 }
 $('#pvBack').onclick = showList;
+function editMeta(id) {
+  const x = lib.find(y => y.id === id); if (!x) return;
+  const inp = 'style="border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:44px;padding:0 10px;font-size:16px"';
+  modal('Modifica titolo e autore', `<label class="f">Titolo<input id="mdTit" ${inp}></label><label class="f">Autore<input id="mdArt" ${inp}></label><button id="mdOk" class="on">Salva</button>`, async e => {
+    if (!e.target.closest('#mdOk')) return;
+    const title = $('#mdTit').value.trim() || x.title, artist = $('#mdArt').value.trim();
+    await fetch('api/brano/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify({ title, artist }) }).catch(() => {});
+    x.title = title; x.artist = artist;
+    if (song && song.sid === id) { song.name = title; song.artist = artist; song.barKey = ''; }
+    closeModal(); renderList(); renderSide(); refreshLib();
+  });
+  $('#mdTit').value = x.title || ''; $('#mdArt').value = x.artist || '';
+  const enter = ev => { if (ev.key === 'Enter') $('#mdOk').click(); }; $('#mdTit').onkeydown = enter; $('#mdArt').onkeydown = enter; $('#mdTit').select();
+}
 $('#pvEdit').onclick = () => {
+  if (song && song.sid && lib.find(y => y.id === song.sid)) { editMeta(song.sid); return; }
   if (!song || !song.sid) return;
   const inp = 'style="border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:44px;padding:0 10px;font-size:16px"';
   modal('Titolo e autore', `<label class="f">Titolo<input id="mdTit" ${inp}></label><label class="f">Autore<input id="mdArt" ${inp}></label><button id="mdOk" class="on">Salva</button>`, async e => {
