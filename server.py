@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.18.3"
+VERSION = "2026.12.18.4"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -487,10 +487,28 @@ def do_youtube(sid, url):
         if h.get("status") == "downloading":
             tot = h.get("total_bytes") or h.get("total_bytes_estimate") or 0
             if tot: job_update(sid, progress=h.get("downloaded_bytes", 0) / tot)
-    opts = {"format": "bestaudio/best", "outtmpl": os.path.join(d, "download.%(ext)s"), "noplaylist": True,
-            "quiet": True, "no_warnings": True, "progress_hooks": [hook]}
-    with yt_dlp.YoutubeDL(opts) as y:
-        info = y.extract_info(url, download=True)
+    vid = yt_vid(url)
+    clean = "https://www.youtube.com/watch?v=" + vid if vid else url
+    info, last = None, None
+    # YouTube a volte risponde 403: si riprova presentandosi come app diverse
+    for client in (None, ["tv", "web_safari"], ["ios"], ["android"], ["mweb"]):
+        for f in os.listdir(d):
+            if f.startswith("download."):
+                try: os.remove(os.path.join(d, f))
+                except OSError: pass
+        opts = {"format": "bestaudio/best", "outtmpl": os.path.join(d, "download.%(ext)s"), "noplaylist": True,
+                "quiet": True, "no_warnings": True, "progress_hooks": [hook], "retries": 5, "fragment_retries": 5}
+        if client:
+            opts["extractor_args"] = {"youtube": {"player_client": client}}
+        try:
+            with yt_dlp.YoutubeDL(opts) as y:
+                info = y.extract_info(clean, download=True)
+            break
+        except Exception as e:
+            last = e
+            log("YouTube, tentativo non riuscito", client or "standard", str(e)[-120:])
+    if info is None:
+        raise RuntimeError(re.sub(r"\x1b\[[0-9;]*m", "", str(last))[-200:] if last else "Download non riuscito")
     src = next((os.path.join(d, f) for f in os.listdir(d) if f.startswith("download.")), None)
     if not src:
         raise RuntimeError("Download non riuscito")
@@ -499,7 +517,7 @@ def do_youtube(sid, url):
     subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", src, "-vn", "-ac", "2", "-ar", "44100", "-b:a", "256k", dst], check=True)
     os.remove(src)
     title, artist = yt_titles(info)
-    set_info(sid, title=title, artist=artist, original="original.mp3", source="youtube", url=url, duration=info.get("duration"))
+    set_info(sid, title=title, artist=artist, original="original.mp3", source="youtube", url=url, duration=info.get("duration"), error=None)
     log("Scaricato:", title)
 
 
@@ -547,7 +565,7 @@ def do_separate(sid):
 
 
 def yt_vid(url):
-    m = re.search(r"(?:v=|youtu\.be/|shorts/|embed/)([A-Za-z0-9_-]{11})", url or "")
+    m = re.search(r"(?:v=|youtu\.be/|shorts/|embed/|live/)([A-Za-z0-9_-]{11})", url or "") or re.search(r"list=RD([A-Za-z0-9_-]{11})\b", url or "")
     return m.group(1) if m else None
 
 
@@ -1079,6 +1097,9 @@ def resume_pending():
             continue
         if s.get("status") in ("in coda", "separo") and s.get("original"):
             enqueue("separa", s["id"], prio=1)
+        elif s.get("status") == "errore" and s.get("url") and not s.get("original") and not s.get("yt_riprovato"):
+            set_info(s["id"], status="in coda", error=None, yt_riprovato=True)
+            enqueue("youtube", s["id"], url=s["url"])
         elif s.get("status") in ("in coda", "scarico") and s.get("url"):
             if (s.get("title") or "").startswith("Da YouTube"):
                 threading.Thread(target=fetch_yt_title, args=(s["id"], s["url"]), daemon=True).start()

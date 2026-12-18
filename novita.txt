@@ -1,3 +1,8 @@
+Versione 2026.12.18.4
+- YouTube: se il download viene rifiutato (errore 403) riprova da solo in altri modi
+- I brani YouTube andati in errore vengono riprovati all'avvio
+- Accettati anche i link di playlist/mix di YouTube
+
 Versione 2026.12.18.3
 - Accordi in progressione: l'attuale e i prossimi 4, con i pallini dei battiti fino al cambio
 - Pulsanti in basso: 🎤 Voce (tasto V), Tracce, Schermo intero (tasto F)
