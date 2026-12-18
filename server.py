@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.18.4"
+VERSION = "2026.12.18.6"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -480,6 +480,11 @@ def fetch_yt_title(sid, url, force=False):
 def do_youtube(sid, url):
     import yt_dlp
     d = song_dir(sid)
+    inf0 = get_info(sid) or {}
+    if inf0.get("original") and os.path.exists(os.path.join(d, inf0["original"])):
+        log("Già scaricato:", inf0.get("title"))   # l'audio c'è già (scaricato da un altro computer)
+        set_info(sid, status="in coda", error=None)
+        return
     set_info(sid, status="scarico")
     job_update(sid, "scarico da YouTube", 0)
 
@@ -487,16 +492,14 @@ def do_youtube(sid, url):
         if h.get("status") == "downloading":
             tot = h.get("total_bytes") or h.get("total_bytes_estimate") or 0
             if tot: job_update(sid, progress=h.get("downloaded_bytes", 0) / tot)
+    dl = tempfile.mkdtemp(prefix="peslab-yt-")   # fuori da iCloud: su Windows iCloud blocca i file mentre li sincronizza
     vid = yt_vid(url)
     clean = "https://www.youtube.com/watch?v=" + vid if vid else url
     info, last = None, None
     # YouTube a volte risponde 403: si riprova presentandosi come app diverse
     for client in (None, ["tv", "web_safari"], ["ios"], ["android"], ["mweb"]):
-        for f in os.listdir(d):
-            if f.startswith("download."):
-                try: os.remove(os.path.join(d, f))
-                except OSError: pass
-        opts = {"format": "bestaudio/best", "outtmpl": os.path.join(d, "download.%(ext)s"), "noplaylist": True,
+        shutil.rmtree(dl, ignore_errors=True); os.makedirs(dl, exist_ok=True)
+        opts = {"format": "bestaudio/best", "outtmpl": os.path.join(dl, "download.%(ext)s"), "noplaylist": True,
                 "quiet": True, "no_warnings": True, "progress_hooks": [hook], "retries": 5, "fragment_retries": 5}
         if client:
             opts["extractor_args"] = {"youtube": {"player_client": client}}
@@ -509,13 +512,13 @@ def do_youtube(sid, url):
             log("YouTube, tentativo non riuscito", client or "standard", str(e)[-120:])
     if info is None:
         raise RuntimeError(re.sub(r"\x1b\[[0-9;]*m", "", str(last))[-200:] if last else "Download non riuscito")
-    src = next((os.path.join(d, f) for f in os.listdir(d) if f.startswith("download.")), None)
+    src = next((os.path.join(dl, f) for f in os.listdir(dl) if f.startswith("download.")), None)
     if not src:
         raise RuntimeError("Download non riuscito")
     job_update(sid, "converto in MP3", 1)
     dst = os.path.join(d, "original.mp3")
     subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", src, "-vn", "-ac", "2", "-ar", "44100", "-b:a", "256k", dst], check=True)
-    os.remove(src)
+    shutil.rmtree(dl, ignore_errors=True)
     title, artist = yt_titles(info)
     set_info(sid, title=title, artist=artist, original="original.mp3", source="youtube", url=url, duration=info.get("duration"), error=None)
     log("Scaricato:", title)
@@ -956,6 +959,17 @@ class H(BaseHTTPRequestHandler):
                 threading.Thread(target=fetch_yt_title, args=(sid, url), daemon=True).start()
                 enqueue("youtube", sid, url=url)
                 return self.send(200, {"id": sid})
+            if len(p) == 4 and p[:2] == ["api", "brano"] and p[3] == "riprova":
+                inf = get_info(p[2]) or {}
+                if inf.get("original") and os.path.exists(os.path.join(song_dir(p[2]), inf["original"])):
+                    set_info(p[2], status="in coda", error=None, host=socket.gethostname())
+                    enqueue("separa", p[2])
+                elif inf.get("url"):
+                    set_info(p[2], status="in coda", error=None, host=socket.gethostname())
+                    enqueue("youtube", p[2], url=inf["url"])
+                else:
+                    return self.send(400, {"errore": "niente da riprovare"})
+                return self.send(200, {"ok": True})
             if len(p) == 4 and p[:2] == ["api", "brano"] and p[3] == "titolo-yt":
                 inf = get_info(p[2]) or {}
                 if not inf.get("url"): return self.send(400, {"errore": "brano non scaricato da YouTube"})
@@ -1096,6 +1110,9 @@ def resume_pending():
         if s.get("host") != host:
             continue
         if s.get("status") in ("in coda", "separo") and s.get("original"):
+            enqueue("separa", s["id"], prio=1)
+        elif s.get("status") == "errore" and s.get("original") and os.path.exists(os.path.join(song_dir(s["id"]), s["original"])) and not s.get("stems"):
+            set_info(s["id"], status="in coda", error=None)
             enqueue("separa", s["id"], prio=1)
         elif s.get("status") == "errore" and s.get("url") and not s.get("original") and not s.get("yt_riprovato"):
             set_info(s["id"], status="in coda", error=None, yt_riprovato=True)

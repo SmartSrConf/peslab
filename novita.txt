@@ -1,3 +1,10 @@
+Versione 2026.12.18.6
+- Clic sul titolo nella barra in basso: torni al brano che sta suonando
+- ⏭ Auto: a fine brano parte da solo il successivo della scaletta
+- 📺: apre testo e accordi in una finestra da spostare su un altro schermo
+- ↻ Riprova sui brani selezionati in errore
+- YouTube: download in una cartella temporanea (niente più "file utilizzato da un altro processo")
+
 Versione 2026.12.18.4
 - YouTube: se il download viene rifiutato (errore 403) riprova da solo in altri modi
 - I brani YouTube andati in errore vengono riprovati all'avvio

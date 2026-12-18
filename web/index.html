@@ -98,7 +98,8 @@ body{padding-bottom:128px}
 body.fs header,body.fs #side,body.fs #playerView .ptop,body.fs #listView{display:none!important}
 body.fs #shell{display:block}body.fs #pnl-testi{display:grid!important}body.fs #pnl-accordi,body.fs #pnl-tracce,body.fs #pnl-strumenti{display:none!important}
 body.fs #mainCol{max-width:none;padding:2vh 4vw}body.fs .ln.c{font-size:clamp(34px,5.4vw,72px)}body.fs .ln{font-size:clamp(22px,3vw,38px)}
-#bFs.on{background:var(--acc);color:var(--accInk)}
+#bFs.on,#bAuto.on{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+#bar .bl{cursor:pointer}#bar .bl:hover b{text-decoration:underline}
 #bar .tp{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 #bar .tp button{border:0;background:none;min-width:36px;min-height:40px;padding:0 8px;font-weight:600}
 #bar .tp span{min-width:5.5em;text-align:center;font:600 15px Inter;font-variant-numeric:tabular-nums}
@@ -115,7 +116,7 @@ body.fs #mainCol{max-width:none;padding:2vh 4vw}body.fs .ln.c{font-size:clamp(34
       </div>
       <input id="lvSearch" type="search" placeholder="Cerca" aria-label="Cerca" style="border:1px solid var(--line);background:var(--panel);border-radius:10px;min-height:42px;padding:0 12px;font-size:16px">
       <div id="plAddBox" hidden style="position:relative"><input id="plFind" type="search" placeholder="Cerca un brano dell’archivio da aggiungere a questa scaletta" aria-label="Cerca brani da aggiungere" style="width:100%;border:1px solid var(--acc);background:var(--panel);border-radius:10px;min-height:46px;padding:0 12px;font-size:16px"><div id="plFindRes" class="tb" style="margin-top:4px"></div></div>
-      <div id="selBar" hidden><b id="selN"></b><span style="flex:1"></span><button id="selAdd">Aggiungi a scaletta…</button><button id="selYt" title="Rilegge da YouTube il titolo vero del brano">Titolo da YouTube</button><button id="selNorm">Normalizza nomi</button><button id="selSetArt">Imposta autore…</button><button id="selArt">Scalette per autore</button><button id="selRem" hidden>Togli dalla scaletta</button><button id="selDel">Elimina dall’archivio</button><button id="selClr">Annulla selezione</button></div>
+      <div id="selBar" hidden><b id="selN"></b><span style="flex:1"></span><button id="selAdd">Aggiungi a scaletta…</button><button id="selRetry" title="Rifà il lavoro sui brani andati in errore">↻ Riprova</button><button id="selYt" title="Rilegge da YouTube il titolo vero del brano">Titolo da YouTube</button><button id="selNorm">Normalizza nomi</button><button id="selSetArt">Imposta autore…</button><button id="selArt">Scalette per autore</button><button id="selRem" hidden>Togli dalla scaletta</button><button id="selDel">Elimina dall’archivio</button><button id="selClr">Annulla selezione</button></div>
       <div class="tb" id="lvTable"></div>
     </section>
     <section id="playerView">
@@ -129,7 +130,7 @@ body.fs #mainCol{max-width:none;padding:2vh 4vw}body.fs .ln.c{font-size:clamp(34
 </div>
 <div id="modal" hidden style="position:fixed;inset:0;background:#0009;z-index:20;display:grid;place-items:center;padding:16px"><div role="dialog" aria-modal="true" aria-labelledby="mdT" style="background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px;width:min(420px,100%);display:grid;gap:10px"><h3 id="mdT" style="font-size:20px"></h3><div id="mdBody" style="display:grid;gap:6px;max-height:50vh;overflow:auto"></div><div class="row" style="justify-content:flex-end"><button id="mdCancel">Annulla</button></div></div></div>
 <footer id="bar">
-  <div class="bl"><b id="bTitle">–</b><span class="muted small" id="bSub"></span></div>
+  <div class="bl" title="Torna al brano in riproduzione"><b id="bTitle">–</b><span class="muted small" id="bSub"></span></div>
   <div class="bc">
     <div class="btns">
       <button id="bStart" title="Torna all’inizio" aria-label="Torna all’inizio"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M4 3h2v14H4zM17 3v14L7 10z" fill="currentColor"/></svg></button>
@@ -146,6 +147,8 @@ body.fs #mainCol{max-width:none;padding:2vh 4vw}body.fs .ln.c{font-size:clamp(34
     <button id="bVoc" title="Togli / rimetti la voce (V)">🎤 Voce</button>
     <button id="bTrk" title="Accendi e spegni le tracce">Tracce ▾</button>
     <button id="bFs" title="Schermo intero (F)" aria-label="Schermo intero">⛶</button>
+    <button id="bScr" title="Apri testo e accordi in una finestra per un altro schermo">📺</button>
+    <button id="bAuto" title="Esecuzione continua: a fine brano parte il successivo della scaletta">⏭ Auto</button>
     <button id="bClick" title="Metronomo">Click</button>
     <div class="tp" title="Velocità"><button id="bTm" aria-label="Più lento">−</button><span id="bBpm">– bpm</span><button id="bTp" aria-label="Più veloce">+</button></div>
     <div class="tp" title="Tonalità"><button id="bKm" aria-label="Mezzo tono giù">♭</button><span id="bKey">–</span><button id="bKp" aria-label="Mezzo tono su">♯</button></div>
@@ -833,7 +836,7 @@ function onEv(list) {
   for (const e of list) {
     if (e.t === 'pos') { lastPos = e.pos; lastT = performance.now(); }
     else if (e.t === 'loop') { st.reps++; trainerStep(); }
-    else if (e.t === 'end') { st.playing = false; playIcon(); }
+    else if (e.t === 'end') { st.playing = false; playIcon(); songEnded(); }
   }
 }
 function curPos() {
@@ -1837,6 +1840,11 @@ function normalize(ids) {
     closeModal(); sel.clear(); renderList(); renderSide(); refreshLib(); status(pick.length + ' nomi sistemati.', null);
   });
 }
+$('#selRetry').onclick = async () => {
+  const ids = selIds(); let ok = 0;
+  for (const id of ids) { try { const r = await fetch('api/brano/' + encodeURIComponent(id) + '/riprova', { method: 'POST' }); if (r.ok) ok++; } catch (e) {} }
+  status(ok ? ok + ' brani rimessi in coda.' : 'Niente da riprovare.', null); refreshLib && refreshLib();
+};
 $('#selYt').onclick = async () => {
   const ids = selIds().filter(id => { const x = lib.find(y => y.id === id); return x && x.source === 'youtube'; });
   if (!ids.length) { status('Tra i brani selezionati nessuno viene da YouTube.', null); return; }
@@ -2019,8 +2027,10 @@ $('#lvYtGo').onclick = () => { const u = $('#lvYt').value.trim(); if (/^https?:\
 $('#lvClean').onclick = () => { const pl = pls.scalette.find(x => x.id === curList); if (!pl) return; pl.brani = pl.brani.filter(b => lib.find(y => y.id === b.id)); plIdx = -1; sel.clear(); savePls(); renderList(); renderSide(); };
 let lvDelArm = false;
 $('#lvDel').onclick = () => { if (!lvDelArm) { lvDelArm = true; $('#lvDel').textContent = 'Conferma eliminazione'; setTimeout(() => { lvDelArm = false; $('#lvDel').textContent = 'Elimina scaletta'; }, 4000); return; } lvDelArm = false; $('#lvDel').textContent = 'Elimina scaletta'; pls.scalette = pls.scalette.filter(x => x.id !== curList); savePls(); curList = ''; showList(); };
+let playQ = null;   // la coda del brano in riproduzione (resta anche se navighi altrove)
 async function openQ(i) {
   const ids = queue(); if (i < 0 || i >= ids.length) return;
+  playQ = { list: curList, n: ids.length };
   qIdx = i; showPlayer(); setView('testi');
   if (curList && !VIEWS[curList]) { curPl = curList; await plOpen(i); } else { plIdx = -1; await openServerSong(ids[i]); }
   qIdx = i; renderSide();
@@ -2079,8 +2089,48 @@ $('#bSeek').addEventListener('pointerup', () => { seekDrag = false; });
 $('#bPlay').onclick = togglePlay;
 $('#bStart').onclick = () => seekT(st.loop.on ? st.loop.a / sr : 0);
 $('#bStop').onclick = () => { if (st.playing) togglePlay(); seekT(0); };
-$('#bPrev').onclick = () => { if (curPos() / sr > 3) { seekT(0); return; } if (srv && qIdx > 0) openQ(qIdx - 1); else seekT(0); };
-$('#bNext').onclick = () => { if (srv && qIdx >= 0 && qIdx < queue().length - 1) openQ(qIdx + 1); };
+async function playQGo(i) {
+  if (!srv || !playQ) return false;
+  if (curList !== playQ.list) { curList = playQ.list; }
+  const ids = queue(); if (i < 0 || i >= ids.length) return false;
+  await openQ(i); return true;
+}
+$('#bPrev').onclick = () => { if (curPos() / sr > 3) { seekT(0); return; } if (qIdx > 0) playQGo(qIdx - 1); else seekT(0); };
+$('#bNext').onclick = () => { if (qIdx >= 0) playQGo(qIdx + 1); };
+// torna al brano in riproduzione
+$('#bar .bl').onclick = () => { if (song) { showPlayer(); setView(view === 'testi' ? 'testi' : view); } };
+// esecuzione continua della scaletta
+st.auto = (() => { try { return localStorage.getItem('peslab:auto') === '1'; } catch (e) { return false; } })();
+const autoBtn = () => { $('#bAuto').classList.toggle('on', st.auto); };
+$('#bAuto').onclick = () => { st.auto = !st.auto; try { localStorage.setItem('peslab:auto', st.auto ? '1' : '0'); } catch (e) {} autoBtn(); status(st.auto ? 'Esecuzione continua: alla fine del brano parte il successivo della scaletta.' : 'Esecuzione continua spenta.'); };
+autoBtn();
+async function songEnded() {
+  if (!st.auto || qIdx < 0) return;
+  status('Fra 4 secondi parte il brano successivo… (premi Stop per fermare)');
+  const myIdx = qIdx; await new Promise(r => setTimeout(r, 4000));
+  if (st.playing || qIdx !== myIdx || !st.auto) return;
+  if (await playQGo(myIdx + 1)) { await new Promise(r => setTimeout(r, 600)); if (!st.playing) togglePlay(); status(''); }
+  else status('Fine della scaletta.');
+}
+// secondo schermo
+let scr2 = null, scr2Key = '';
+$('#bScr').onclick = () => {
+  if (scr2 && !scr2.closed) { scr2.focus(); return; }
+  scr2 = open('', 'peslab-schermo', 'popup,width=1280,height=760');
+  if (!scr2) { status('Il browser ha bloccato la finestra: consenti i popup per questa pagina.'); return; }
+  const css = [...document.querySelectorAll('style')].map(x => x.outerHTML).join('');
+  scr2.document.open();
+  scr2.document.write(`<!doctype html><html lang="it"><head><meta charset="utf-8"><title>PesLab · Schermo</title>${css}<style>body{margin:0;padding:3vh 4vw;background:var(--bg);overflow:hidden}#s2t{font:600 2.2vh Inter;color:var(--mute);margin-bottom:1vh}.ln.c{font-size:clamp(34px,5.6vw,90px)}.ln{font-size:clamp(22px,3.2vw,46px)}.kd2{position:fixed;left:0;right:0;bottom:2vh;background:none}</style></head><body class="fs"><div id="s2t"></div><div class="kar2" id="s2k"></div><div class="kd2" id="s2d"></div><p style="position:fixed;right:2vw;bottom:1vh;font:12px Inter;color:var(--mute)">Trascina questa finestra sull'altro schermo e premi F11 / Ctrl+Cmd+F per il tutto schermo</p></body></html>`);
+  scr2.document.close(); scr2Key = '';
+};
+setInterval(() => {
+  if (!scr2 || scr2.closed) return;
+  const k = $('#kar2'), d = $('#kd'), t = $('#pvTitle').textContent;
+  const a = k ? k.innerHTML : '', b = d ? d.innerHTML : '';
+  if (a + b + t === scr2Key) return; scr2Key = a + b + t;
+  const D = scr2.document; if (!D.getElementById('s2k')) return;
+  D.getElementById('s2k').innerHTML = a; D.getElementById('s2d').innerHTML = b; D.getElementById('s2t').textContent = t;
+}, 80);
 $('#bLoop').onclick = () => $('#loopBtn').click();
 $('#bClick').onclick = () => $('#clickBtn').click();
 $('#bTm').onclick = () => setTempo(st.tempo * 100 - 5);
