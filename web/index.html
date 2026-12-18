@@ -91,6 +91,14 @@ body{padding-bottom:128px}
 #bar .prog{display:flex;gap:10px;align-items:center;width:100%;font-size:13px;font-variant-numeric:tabular-nums;color:var(--mute)}
 #bar .prog input{flex:1;height:20px}
 #bar .br{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+#bVoc.off{background:var(--acc);color:var(--accInk);border-color:var(--acc);text-decoration:line-through}
+#trkPop{position:fixed;right:clamp(10px,2vw,24px);bottom:calc(var(--barh,124px) + 8px);z-index:7;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;display:grid;gap:6px;min-width:200px;box-shadow:0 10px 30px #0006}
+#trkPop button{display:flex;gap:10px;align-items:center;justify-content:flex-start;min-height:40px}#trkPop button.off{opacity:.4;text-decoration:line-through}
+#trkPop .dot{width:12px;height:12px;border-radius:50%}
+body.fs header,body.fs #side,body.fs #playerView .ptop,body.fs #listView{display:none!important}
+body.fs #shell{display:block}body.fs #pnl-testi{display:grid!important}body.fs #pnl-accordi,body.fs #pnl-tracce,body.fs #pnl-strumenti{display:none!important}
+body.fs #mainCol{max-width:none;padding:2vh 4vw}body.fs .ln.c{font-size:clamp(34px,5.4vw,72px)}body.fs .ln{font-size:clamp(22px,3vw,38px)}
+#bFs.on{background:var(--acc);color:var(--accInk)}
 #bar .tp{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 #bar .tp button{border:0;background:none;min-width:36px;min-height:40px;padding:0 8px;font-weight:600}
 #bar .tp span{min-width:5.5em;text-align:center;font:600 15px Inter;font-variant-numeric:tabular-nums}
@@ -135,11 +143,15 @@ body{padding-bottom:128px}
     <div class="muted small" id="bBar"></div>
   </div>
   <div class="br">
+    <button id="bVoc" title="Togli / rimetti la voce (V)">🎤 Voce</button>
+    <button id="bTrk" title="Accendi e spegni le tracce">Tracce ▾</button>
+    <button id="bFs" title="Schermo intero (F)" aria-label="Schermo intero">⛶</button>
     <button id="bClick" title="Metronomo">Click</button>
     <div class="tp" title="Velocità"><button id="bTm" aria-label="Più lento">−</button><span id="bBpm">– bpm</span><button id="bTp" aria-label="Più veloce">+</button></div>
     <div class="tp" title="Tonalità"><button id="bKm" aria-label="Mezzo tono giù">♭</button><span id="bKey">–</span><button id="bKp" aria-label="Mezzo tono su">♯</button></div>
   </div>
 </footer>
+<div id="trkPop" hidden></div>
 
 <style>
 main{max-width:1280px;margin:0 auto;padding:18px clamp(14px,3vw,28px) 40px;display:grid;gap:16px}
@@ -217,7 +229,7 @@ main{max-width:1280px;margin:0 auto;padding:18px clamp(14px,3vw,28px) 40px;displ
 <style>
 .kar{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px clamp(14px,3vw,28px);display:grid;gap:14px}
 .kl{position:relative;padding-top:30px;width:fit-content;max-width:100%;min-width:40%}
-.kar2{background:none;border:0;padding:clamp(8px,3vh,30px) 0;display:grid;gap:clamp(6px,1.6vh,16px);min-height:62vh;align-content:start}
+.kar2{background:none;border:0;padding:clamp(8px,3vh,30px) 0;display:grid;gap:clamp(6px,1.6vh,16px);min-height:40vh;align-content:start}
 .ln{font:700 clamp(18px,2.4vw,26px)/1.25 Sora,sans-serif;color:var(--mute);opacity:.45;transition:font-size .2s}
 .ln.c{font-size:clamp(28px,4.4vw,50px);opacity:1}.ln.n1{opacity:.75;font-size:clamp(22px,3vw,34px)}.ln.n2{opacity:.5}.ln.n3{opacity:.35}.ln.n4{opacity:.22}.ln:empty{display:none}
 .ln .w{display:inline-block;position:relative;padding-top:1.05em;margin-right:.26em;color:var(--mute)}
@@ -226,8 +238,13 @@ main{max-width:1280px;margin:0 auto;padding:18px clamp(14px,3vw,28px) 40px;displ
 .ln.c .w.on{color:var(--ink)}
 .ln.c .w.cw .t{background:linear-gradient(90deg,var(--ink) var(--f,0%),color-mix(in srgb,var(--ink) 42%,transparent) var(--f,0%));-webkit-background-clip:text;background-clip:text;color:transparent}
 .ln.gap{font-size:clamp(20px,3vw,30px);opacity:.6}
-.kd2{display:flex;gap:28px;align-items:end;flex-wrap:wrap;justify-content:center;padding-top:8px}
-.kd2 div{display:grid;justify-items:center;gap:4px;font:700 18px Sora,Inter,sans-serif}.kd2 .nx{opacity:.45}
+.kd2{display:flex;gap:28px;align-items:end;flex-wrap:wrap;justify-content:center;padding:10px 0 30px;position:sticky;bottom:var(--barh,124px);z-index:2;background:linear-gradient(transparent,var(--bg) 22%)}
+.kd2 .nx span{font-size:15px}
+.kd2 div{display:grid;justify-items:center;gap:4px;font:700 18px Sora,Inter,sans-serif;transition:opacity .2s}.kd2 .nx{opacity:.55;font-size:15px}.kd2 .nx2{opacity:.4}.kd2 .nx3{opacity:.3}.kd2 .nx4{opacity:.22}
+.kd2 .dots{display:flex;gap:5px;height:12px;align-items:center}.kd2 .dots em{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--mute);opacity:.6}
+.kd2 .cur .dots em.on{background:var(--acc);border-color:var(--acc);opacity:1}.kd2 .cur .dots em.last{border-color:var(--acc)}
+.kd2 .cur.soon .dots em.last{background:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 35%,transparent);animation:pl .5s infinite alternate}
+@keyframes pl{to{transform:scale(1.35)}}
 .kl .ch{position:absolute;top:0;font:700 20px Sora,sans-serif;color:var(--acc);transform:translateX(-2px);white-space:nowrap}
 .kl .tx{font:700 clamp(24px,4vw,40px)/1.2 Sora,sans-serif;background:linear-gradient(90deg,var(--acc) var(--f,0%),var(--ink) var(--f,0%));-webkit-background-clip:text;background-clip:text;color:transparent}
 .kl.nx{opacity:.45}.kl.nx .tx{font-size:clamp(18px,2.6vw,26px);background:none;color:var(--ink)}.kl.nx .ch{font-size:16px}
@@ -1245,7 +1262,7 @@ function karTick(t) {
   const an = song.an, ch = an ? an.chords : [], K = karLines;
   const ci = an ? chordAt(t) : -1, cc = ci >= 0 ? ch[ci] : null, nc = ci >= 0 ? ch.slice(ci + 1).find(x => x.c) : null;
   let li = -1; for (let j = 0; j < K.length; j++) if (K[j].t <= t + 0.25) li = j;
-  const key = li + '|' + st.semi + st.not + K.length + (an ? an.chords.length : 0);
+  const key = li + '|' + (K.length ? '' : ci) + '|' + st.semi + st.not + K.length + (an ? an.chords.length : 0);
   if (key !== karKey) {
     karKey = key;
     if (K.length) {
@@ -1260,8 +1277,21 @@ function karTick(t) {
       $('#karHint').textContent = srv && song.sid ? 'Testo non ancora disponibile: compare da solo quando il computer finisce la trascrizione (o usa «Trascrivi con IA» in Strumenti).' : 'Nessun testo: incollalo in Strumenti › Testo.';
     }
   }
-  const ck = (cc && cc.c ? cc.c.r + ':' + cc.c.q : '-') + '|' + (nc ? nc.c.r + ':' + nc.c.q : '-') + st.semi + st.capo + st.not + $('#diagMode').value;
-  if (ck !== song.kdKey) { song.kdKey = ck; $('#kd').innerHTML = (cc && cc.c ? `<div>${diagram(cc.c, 120)}<span>${chordName(cc.c)}</span></div>` : '') + (nc ? `<div class="nx">${diagram(nc.c, 96)}<span>poi ${chordName(nc.c)}</span></div>` : ''); }
+  // progressione accordi: attuale + i prossimi 4, con pallini = battiti fino al cambio
+  const seq = [];
+  if (ci >= 0) { for (let j = ci; j < ch.length && seq.length < 5; j++) if (ch[j].c) seq.push(ch[j]); }
+  const nb = k => { let n = 0; for (const b of an.beats) { if (b >= k.t1 - 0.05) break; if (b >= k.t0 - 0.05) n++; } return Math.max(1, Math.min(8, n)); };
+  const ck = seq.map(k => k.t0.toFixed(2) + k.c.r + ':' + k.c.q).join(',') + st.semi + st.capo + st.not + $('#diagMode').value;
+  if (ck !== song.kdKey) {
+    song.kdKey = ck;
+    $('#kd').innerHTML = seq.map((k, j) => `<div class="${j ? 'nx nx' + j : 'cur'}"><b class="dots">${'<em></em>'.repeat(nb(k))}</b>${diagram(k.c, j ? 84 : 120)}<span>${chordName(k.c)}</span></div>`).join('');
+  }
+  if (cc && cc.c && seq.length) {
+    const ds = $('#kd').firstElementChild?.querySelectorAll('.dots em') || [];
+    let done = 0; for (const b of an.beats) { if (b >= cc.t1 - 0.05) break; if (b >= cc.t0 - 0.05 && b <= t) done++; }
+    ds.forEach((d, j) => { d.classList.toggle('on', j < done); d.classList.toggle('last', j === ds.length - 1); });
+    const left = cc.t1 - t; $('#kd').firstElementChild.classList.toggle('soon', left < 1.2);
+  }
   if (li >= 0 && K[li]) {
     const ws = K[li].ws, spans = $('#ln1').children;
     for (let j = 0; j < spans.length && j < ws.length; j++) {
@@ -2071,6 +2101,35 @@ $('#yt').addEventListener('submit', e => {
 $('#fileBtn').onclick = () => srv ? $('#libFiles').click() : $('#file').click();
 $('#file').onchange = e => loadFile(e.target.files[0]);
 $('#demoBtn').onclick = loadDemo;
+const vocKey = () => { const ks = (song && song.stemKeys) || []; return ks.includes('vocals') ? 'vocals' : ks.includes('voc') ? 'voc' : null; };
+const STL = { voc: 'Voce', vocals: 'Voce', drums: 'Batteria', bass: 'Basso', guitar: 'Chitarra', piano: 'Piano', other: 'Altro' };
+function quickSync() {
+  const ks = (song && song.stemKeys) || [];
+  const vk = vocKey();
+  $('#bVoc').disabled = !vk; $('#bVoc').classList.toggle('off', !!vk && !!st.mute[vk]);
+  if (!$('#trkPop').hidden) $('#trkPop').innerHTML = ks.length ? ks.map(k => `<button data-q="${k}" class="${st.mute[k] ? 'off' : ''}"><span class="dot" style="background:var(--${k})"></span>${STL[k] || k}</button>`).join('') : '<span class="muted small">Tracce non ancora separate</span>';
+}
+function quickMute(k) { st.mute[k] = !st.mute[k]; pushParams(); renderTracks(); quickSync(); }
+$('#bVoc').onclick = () => { const k = vocKey(); if (k) quickMute(k); };
+$('#bTrk').onclick = e => { e.stopPropagation(); $('#trkPop').hidden = !$('#trkPop').hidden; quickSync(); };
+$('#trkPop').onclick = e => { e.stopPropagation(); const b = e.target.closest('[data-q]'); if (b) quickMute(b.dataset.q); };
+document.addEventListener('click', () => { $('#trkPop').hidden = true; });
+function setFs(on) {
+  document.body.classList.toggle('fs', on); $('#bFs').classList.toggle('on', on);
+  if (on) { setView('testi'); document.documentElement.requestFullscreen?.().catch(() => {}); }
+  else if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+}
+$('#bFs').onclick = () => setFs(!document.body.classList.contains('fs'));
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('fs')) setFs(false); });
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea,select') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ((e.key === 'v' || e.key === 'V') && vocKey()) quickMute(vocKey());
+  if (e.key === 'f' || e.key === 'F') setFs(!document.body.classList.contains('fs'));
+  if (e.key === 'Escape' && document.body.classList.contains('fs')) setFs(false);
+});
+const barH = () => document.documentElement.style.setProperty('--barh', $('#bar').offsetHeight + 'px');
+addEventListener('resize', barH); barH();
+setInterval(quickSync, 700);
 addEventListener('dragover', e => { e.preventDefault(); $('#drop').style.display = 'grid'; });
 addEventListener('dragleave', e => { if (!e.relatedTarget) $('#drop').style.display = 'none'; });
 addEventListener('drop', e => { e.preventDefault(); $('#drop').style.display = 'none'; const fs = [...e.dataTransfer.files]; if (!fs.length) return; if (srv) uploadFiles(fs); else loadFile(fs[0]); });
