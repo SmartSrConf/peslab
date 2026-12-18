@@ -112,7 +112,7 @@ body.fs #mainCol{max-width:none;padding:2vh 4vw}body.fs .ln.c{font-size:clamp(34
     <section id="listView" hidden>
       <div class="lvh"><div><div class="muted small" id="lvKind">Archivio</div><div class="row" style="flex-wrap:nowrap"><h2 id="lvTitle">Tutti i brani</h2><button id="lvRenBtn" hidden title="Rinomina scaletta" aria-label="Rinomina scaletta">✎ Rinomina</button></div><div class="muted small" id="lvCount"></div></div><span class="sp"></span>
         <div class="row" id="lvTools"><button id="lvDup" title="Trova brani doppi">Cerca doppioni</button><button id="lvNorm" title="Pulisce titoli e autori">Normalizza nomi</button><button id="lvByArtist" title="Mette ogni brano nella scaletta del suo autore">Scalette per autore</button><button id="lvAdd">+ Aggiungi brani</button><input id="lvYt" type="url" placeholder="Link YouTube" aria-label="Link YouTube"><button id="lvYtGo">Scarica</button></div>
-        <div class="row" id="lvPlTools" hidden><button id="lvClean" hidden>Togli i brani eliminati</button><button id="lvDel">Elimina scaletta</button></div>
+        <div class="row" id="lvPlTools" hidden><button id="lvCheck" class="on" title="Controlla che tutti i brani della scaletta siano pronti">✓ Pronta per la serata?</button><button id="lvClean" hidden>Togli i brani eliminati</button><button id="lvDel">Elimina scaletta</button></div>
       </div>
       <input id="lvSearch" type="search" placeholder="Cerca" aria-label="Cerca" style="border:1px solid var(--line);background:var(--panel);border-radius:10px;min-height:42px;padding:0 12px;font-size:16px">
       <div id="plAddBox" hidden style="position:relative"><input id="plFind" type="search" placeholder="Cerca un brano dell’archivio da aggiungere a questa scaletta" aria-label="Cerca brani da aggiungere" style="width:100%;border:1px solid var(--acc);background:var(--panel);border-radius:10px;min-height:46px;padding:0 12px;font-size:16px"><div id="plFindRes" class="tb" style="margin-top:4px"></div></div>
@@ -2025,6 +2025,46 @@ $('#lvAdd').onclick = () => $('#libFiles').click();
 $('#lvYtGo').onclick = () => { const u = $('#lvYt').value.trim(); if (/^https?:\/\//.test(u)) { ytDownload(u); $('#lvYt').value = ''; } else status('Incolla un link completo (https://…)', null); };
 
 $('#lvClean').onclick = () => { const pl = pls.scalette.find(x => x.id === curList); if (!pl) return; pl.brani = pl.brani.filter(b => lib.find(y => y.id === b.id)); plIdx = -1; sel.clear(); savePls(); renderList(); renderSide(); };
+function checkIssues() {
+  const pl = pls.scalette.find(x => x.id === curList); if (!pl) return [];
+  return pl.brani.map((b, i) => {
+    const x = lib.find(y => y.id === b.id), n = i + 1;
+    if (!x) return { n, t: b.title || b.id, p: ['brano eliminato dall\'archivio'], a: null };
+    const p = []; let a = null;
+    if (x.job) p.push('in lavorazione: ' + x.job.fase);
+    else if (x.pending) p.push('non ancora arrivato da iCloud');
+    else if (x.status === 'errore') { p.push('errore'); a = 'riprova'; }
+    else if (!x.stems || !x.stems.length) { p.push('tracce non separate'); a = x.original ? 'separa' : 'riprova'; }
+    if (!x.job && x.stems && x.stems.length && !x.lyrics) { p.push(x.testo_errore ? 'testo non riuscito' : 'manca il testo'); a = a || 'testi'; }
+    if (!x.job && x.stems && x.stems.length && !x.bpm) p.push('accordi da calcolare (si calcolano aprendo il brano)');
+    return { n, id: x.id, t: x.title, p, a };
+  }).filter(r => r.p.length);
+}
+$('#lvCheck').onclick = () => {
+  const pl = pls.scalette.find(x => x.id === curList); if (!pl) return;
+  const iss = checkIssues(), tot = pl.brani.length;
+  if (!iss.length) { modal('Pronta per la serata', `<p style="font-size:17px">✅ Tutti i <b>${tot}</b> brani di «${esc(pl.nome)}» hanno tracce, accordi e testo.</p>`, () => {}); return; }
+  const fix = iss.filter(r => r.a);
+  modal('Pronta per la serata?', `<p><b>${tot - iss.length}</b> brani pronti su <b>${tot}</b>. Da sistemare:</p>
+    <div style="display:grid;gap:6px;max-height:50vh;overflow:auto">${iss.map(r => `<div style="display:grid;grid-template-columns:2.2rem 1fr;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px"><span class="muted">${r.n}</span><span><b>${esc(r.t)}</b><br><span class="small" style="color:var(--acc)">${r.p.map(esc).join(' · ')}</span></span></div>`).join('')}</div>
+    ${fix.length ? `<button id="mdFix" class="on" style="margin-top:12px">Metti in coda i ${fix.length} brani da sistemare</button>` : ''}
+    ${iss.some(r => r.id && r.p.some(x => x.startsWith('accordi'))) ? `<button id="mdAn" style="margin-top:8px">Calcola subito gli accordi mancanti</button>` : ''}
+    <p class="small muted">I brani in lavorazione o in arrivo da iCloud si sistemano da soli: ricontrolla più tardi.</p>`, async e => {
+    if (e.target.closest('#mdAn')) {
+      closeModal(); const ids = iss.filter(r => r.id && r.p.some(x => x.startsWith('accordi'))).map(r => r.id); let k = 0;
+      for (const id of ids) {
+        status('Calcolo gli accordi… ' + (++k) + '/' + ids.length, k / ids.length);
+        try { await openServerSong(id); const t0 = Date.now(); while (!(song && song.sid === id && song.an) && Date.now() - t0 < 120000) await new Promise(r => setTimeout(r, 500)); } catch (er) {}
+      }
+      await new Promise(r => setTimeout(r, 1500)); await refreshLib(); showList(); status('Accordi calcolati. Ricontrolla con «Pronta per la serata?».', null); return;
+    }
+    if (!e.target.closest('#mdFix')) return;
+    let ok = 0;
+    for (const r of fix) { try { const q = await fetch('api/brano/' + encodeURIComponent(r.id) + '/' + r.a, { method: 'POST' }); if (q.ok) ok++; } catch (er) {} }
+    closeModal();
+    status(ok + ' brani messi in coda. Ricontrolla più tardi con «Pronta per la serata?».', null); refreshLib();
+  });
+};
 let lvDelArm = false;
 $('#lvDel').onclick = () => { if (!lvDelArm) { lvDelArm = true; $('#lvDel').textContent = 'Conferma eliminazione'; setTimeout(() => { lvDelArm = false; $('#lvDel').textContent = 'Elimina scaletta'; }, 4000); return; } lvDelArm = false; $('#lvDel').textContent = 'Elimina scaletta'; pls.scalette = pls.scalette.filter(x => x.id !== curList); savePls(); curList = ''; showList(); };
 let playQ = null;   // la coda del brano in riproduzione (resta anche se navighi altrove)

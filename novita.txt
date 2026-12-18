@@ -1,3 +1,6 @@
+Versione 2026.12.18.7
+- Scalette: pulsante «✓ Pronta per la serata?» che controlla tracce, accordi e testo di ogni brano e sistema quelli mancanti
+
 Versione 2026.12.18.6
 - Clic sul titolo nella barra in basso: torni al brano che sta suonando
 - ⏭ Auto: a fine brano parte da solo il successivo della scaletta
