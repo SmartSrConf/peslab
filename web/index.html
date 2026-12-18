@@ -217,9 +217,9 @@ main{max-width:1280px;margin:0 auto;padding:18px clamp(14px,3vw,28px) 40px;displ
 <style>
 .kar{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px clamp(14px,3vw,28px);display:grid;gap:14px}
 .kl{position:relative;padding-top:30px;width:fit-content;max-width:100%;min-width:40%}
-.kar2{background:none;border:0;padding:clamp(8px,3vh,30px) 0;display:grid;gap:clamp(6px,1.6vh,16px);min-height:46vh;align-content:center}
+.kar2{background:none;border:0;padding:clamp(8px,3vh,30px) 0;display:grid;gap:clamp(6px,1.6vh,16px);min-height:62vh;align-content:start}
 .ln{font:700 clamp(18px,2.4vw,26px)/1.25 Sora,sans-serif;color:var(--mute);opacity:.45;transition:font-size .2s}
-.ln.c{font-size:clamp(28px,4.4vw,50px);opacity:1}.ln.n1{opacity:.7;font-size:clamp(22px,3vw,34px)}.ln.n2{opacity:.35}
+.ln.c{font-size:clamp(28px,4.4vw,50px);opacity:1}.ln.n1{opacity:.75;font-size:clamp(22px,3vw,34px)}.ln.n2{opacity:.5}.ln.n3{opacity:.35}.ln.n4{opacity:.22}.ln:empty{display:none}
 .ln .w{display:inline-block;position:relative;padding-top:1.05em;margin-right:.26em;color:var(--mute)}
 .ln.c .w{color:color-mix(in srgb,var(--ink) 42%,transparent)}
 .ln .w i{position:absolute;top:0;left:0;font:700 max(13px,.42em) Inter,sans-serif;font-style:normal;color:var(--acc);white-space:nowrap}
@@ -236,7 +236,7 @@ main{max-width:1280px;margin:0 auto;padding:18px clamp(14px,3vw,28px) 40px;displ
 </style>
   <section class="kar" id="kar">
     <div class="hd"><span class="muted small" id="karHint"></span><span class="muted small" id="karNote"></span></div>
-    <div class="kar2" id="kar2"><div class="ln" id="ln0"></div><div class="ln c" id="ln1"></div><div class="ln n1" id="ln2"></div><div class="ln n2" id="ln3"></div></div>
+    <div class="kar2" id="kar2"><div class="ln" id="ln0"></div><div class="ln c" id="ln1"></div><div class="ln n1" id="ln2"></div><div class="ln n2" id="ln3"></div><div class="ln n3" id="ln4"></div><div class="ln n3" id="ln5"></div><div class="ln n4" id="ln6"></div></div>
     <div class="kd2" id="kd"></div>
   </section>
 <style>
@@ -1250,11 +1250,11 @@ function karTick(t) {
     karKey = key;
     if (K.length) {
       const set = (id, j) => { const el = $(id); el.innerHTML = j >= 0 && j < K.length ? karLineHTML(K[j]) : ''; };
-      set('#ln0', li - 1); set('#ln1', li < 0 ? -1 : li); set('#ln2', li + 1); set('#ln3', li + 2);
+      set('#ln0', li - 1); set('#ln1', li < 0 ? -1 : li); for (let k = 2; k <= 6; k++) set('#ln' + k, li + k - 1);
       if (li < 0) $('#ln1').innerHTML = '<span class="w">♪</span>';
       $('#karHint').textContent = '';
     } else {
-      ['#ln0', '#ln2', '#ln3'].forEach(x => $(x).textContent = '');
+      ['#ln0', '#ln2', '#ln3', '#ln4', '#ln5', '#ln6'].forEach(x => $(x).textContent = '');
       $('#ln1').innerHTML = `<span class="w">${esc(cc && cc.c ? chordName(cc.c) : '…')}</span>`;
       $('#ln2').textContent = nc ? 'poi ' + chordName(nc.c) : '';
       $('#karHint').textContent = srv && song.sid ? 'Testo non ancora disponibile: compare da solo quando il computer finisce la trascrizione (o usa «Trascrivi con IA» in Strumenti).' : 'Nessun testo: incollalo in Strumenti › Testo.';

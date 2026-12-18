@@ -1,3 +1,6 @@
+Versione 2026.12.18.1
+- Testo karaoke più esteso: riga precedente, riga attuale e 5 righe successive
+
 Versione 2026.12.17.29
 - La trascrizione dei testi gira a parte: se va in crash PesLab resta acceso
 - Corretta la percentuale della separazione su Internet
