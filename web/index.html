@@ -2106,11 +2106,12 @@ const STL = { voc: 'Voce', vocals: 'Voce', drums: 'Batteria', bass: 'Basso', gui
 function quickSync() {
   const ks = (song && song.stemKeys) || [];
   const vk = vocKey();
-  $('#bVoc').disabled = !vk; $('#bVoc').classList.toggle('off', !!vk && !!st.mute[vk]);
+  $('#bVoc').classList.toggle('off', !!vk && !!st.mute[vk]);
+  $('#bVoc').title = !vk ? 'Le tracce di questo brano non sono ancora pronte' : song.ai ? 'Togli / rimetti la voce (V)' : 'Voce tolta con la separazione rapida (resta un po\' di voce): quando il computer finisce la separazione IA il risultato è molto più pulito';
   if (!$('#trkPop').hidden) $('#trkPop').innerHTML = ks.length ? ks.map(k => `<button data-q="${k}" class="${st.mute[k] ? 'off' : ''}"><span class="dot" style="background:var(--${k})"></span>${STL[k] || k}</button>`).join('') : '<span class="muted small">Tracce non ancora separate</span>';
 }
 function quickMute(k) { st.mute[k] = !st.mute[k]; pushParams(); renderTracks(); quickSync(); }
-$('#bVoc').onclick = () => { const k = vocKey(); if (k) quickMute(k); };
+$('#bVoc').onclick = () => { const k = vocKey(); if (k) quickMute(k); else status(song ? 'Le tracce di questo brano non sono ancora pronte: la voce si potrà togliere appena finisce la separazione.' : 'Apri prima un brano.'); };
 $('#bTrk').onclick = e => { e.stopPropagation(); $('#trkPop').hidden = !$('#trkPop').hidden; quickSync(); };
 $('#trkPop').onclick = e => { e.stopPropagation(); const b = e.target.closest('[data-q]'); if (b) quickMute(b.dataset.q); };
 document.addEventListener('click', () => { $('#trkPop').hidden = true; });

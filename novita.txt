@@ -1,4 +1,4 @@
-Versione 2026.12.18.2
+Versione 2026.12.18.3
 - Accordi in progressione: l'attuale e i prossimi 4, con i pallini dei battiti fino al cambio
 - Pulsanti in basso: 🎤 Voce (tasto V), Tracce, Schermo intero (tasto F)
 
