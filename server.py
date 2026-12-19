@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.19.11"
+VERSION = "2026.12.19.12"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -953,6 +953,11 @@ class H(BaseHTTPRequestHandler):
                 sid = p[2]; d = song_dir(sid)
                 inf = get_info(sid)
                 if not inf: return self.send(404, {"errore": "brano non trovato"})
+                sd = os.path.join(d, "stems")      # le tracce ci sono (anche se info.json non è ancora aggiornato)?
+                if (inf.get("status") != "pronto" or not inf.get("stems")) and os.path.isdir(sd):
+                    st_ = sorted([f for f in os.listdir(sd) if f.endswith(".mp3")], key=lambda x: STEM_ORDER.index(x[:-4]) if x[:-4] in STEM_ORDER else 99)
+                    if len(st_) >= 4:
+                        inf = dict(inf, status="pronto", stems=st_)
                 inf = dict(inf, job=JOBS.get(sid), analisi=read_json(os.path.join(d, "analysis.json")),
                            testo=read_json(os.path.join(d, "lyrics.json")), sezioni=read_json(os.path.join(d, "markers.json"), []))
                 return self.send(200, inf)
