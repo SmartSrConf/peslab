@@ -1,3 +1,6 @@
+Versione 2026.12.19.5
+- Icona «PesLab» con il logo Trio Pes Band sulla Scrivania (Windows e Mac), creata da sola al primo avvio
+
 Versione 2026.12.19.4
 - Ricerca nella scaletta: cerca anche per artista (es. «pooh», «baglioni strada»), senza badare agli accenti
 

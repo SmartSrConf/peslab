@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.19.4"
+VERSION = "2026.12.19.5"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -1191,6 +1191,48 @@ def transcribe_child(src, out, model, dev):
         json.dump({"lines": lines, "lingua": info.language}, f, ensure_ascii=False)
 
 
+def make_shortcut():
+    """Crea una volta sola l'icona «PesLab» con il logo sulla Scrivania."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    flag = os.path.join(os.path.dirname(sys.executable), "..", ".icona-creata")
+    if os.path.exists(flag):
+        return
+    try:
+        if os.name == "nt":
+            bat = os.path.join(here, "Avvia PesLab.bat"); ico = os.path.join(here, "web", "peslab.ico")
+            if not os.path.exists(bat):
+                return
+            ps = ("$d=[Environment]::GetFolderPath('Desktop');$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'PesLab.lnk'));"
+                  "$s.TargetPath='%s';$s.WorkingDirectory='%s';$s.IconLocation='%s,0';$s.Description='PesLab - Trio Pes Band';$s.WindowStyle=7;$s.Save()"
+                  % (bat.replace("'", "''"), here.replace("'", "''"), ico.replace("'", "''")))
+            subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps], check=True, timeout=60,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        elif sys.platform == "darwin":
+            cmd = os.path.join(here, "Avvia PesLab.command")
+            if not os.path.exists(cmd):
+                return
+            app = os.path.expanduser("~/Desktop/PesLab.app")
+            os.makedirs(os.path.join(app, "Contents", "MacOS"), exist_ok=True)
+            os.makedirs(os.path.join(app, "Contents", "Resources"), exist_ok=True)
+            shutil.copy(os.path.join(here, "web", "peslab.icns"), os.path.join(app, "Contents", "Resources", "peslab.icns"))
+            ex = os.path.join(app, "Contents", "MacOS", "PesLab")
+            with open(ex, "w") as f:
+                f.write('#!/bin/sh\nchmod +x "%s" 2>/dev/null\nopen -a Terminal "%s"\n' % (cmd, cmd))
+            os.chmod(ex, 0o755)
+            with open(os.path.join(app, "Contents", "Info.plist"), "w") as f:
+                f.write('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+                        '<plist version="1.0"><dict><key>CFBundleName</key><string>PesLab</string><key>CFBundleExecutable</key><string>PesLab</string>'
+                        '<key>CFBundleIconFile</key><string>peslab</string><key>CFBundleIdentifier</key><string>band.triopes.peslab</string>'
+                        '<key>CFBundlePackageType</key><string>APPL</string></dict></plist>\n')
+            subprocess.run(["touch", app])
+        else:
+            return
+        open(flag, "w").close()
+        log("Icona PesLab creata sulla Scrivania.")
+    except Exception as e:
+        log("Icona sulla Scrivania non creata:", e)
+
+
 def main():
     global LIB
     if len(sys.argv) == 6 and sys.argv[1] == "--trascrivi":
@@ -1230,6 +1272,7 @@ def main():
         try: backfill_artists()
         except Exception as e: log("Autori:", e)
     threading.Thread(target=startup_jobs, daemon=True).start()
+    threading.Thread(target=make_shortcut, daemon=True).start()
     port = int(CFG.get("porta", 8777))
     srv = None
     for _ in range(20):   # dopo un riavvio la porta può restare occupata qualche istante
