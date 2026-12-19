@@ -1,4 +1,4 @@
-Versione 2026.12.19.3
+Versione 2026.12.19.4
 - Ricerca nella scaletta: cerca anche per artista (es. «pooh», «baglioni strada»), senza badare agli accenti
 
 Versione 2026.12.19.2

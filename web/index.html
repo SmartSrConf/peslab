@@ -1287,7 +1287,7 @@ function karTick(t) {
   const ck = seq.map(k => k.t0.toFixed(2) + k.c.r + ':' + k.c.q).join(',') + st.semi + st.capo + st.not + $('#diagMode').value;
   if (ck !== song.kdKey) {
     song.kdKey = ck;
-    $('#kd').innerHTML = seq.map((k, j) => `<div class="${j ? 'nx nx' + j : 'cur'}"><b class="dots">${'<em></em>'.repeat(nb(k))}</b>${diagram(k.c, j ? 84 : 120)}<span>${chordName(k.c)}</span></div>`).join('');
+    $('#kd').innerHTML = seq.map((k, j) => `<div class="${j ? 'nx nx' + j : 'cur'}">${diagram(k.c, j ? 84 : 120)}<b class="dots">${'<em></em>'.repeat(nb(k))}</b><span>${chordName(k.c)}</span></div>`).join('');
   }
   if (cc && cc.c && seq.length) {
     const ds = $('#kd').firstElementChild?.querySelectorAll('.dots em') || [];
