@@ -1,3 +1,6 @@
+Versione 2026.12.19.7
+- Mac con poco spazio libero (meno di 30 GB): da iCloud scarica solo i brani delle scalette, non tutto l'archivio
+
 Versione 2026.12.19.6
 - L'icona PesLab avvia il programma senza finestra nera: nella barra delle applicazioni resta il logo
 - Service → «Chiudi PesLab» per spegnerlo
