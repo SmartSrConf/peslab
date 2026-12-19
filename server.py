@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.19.9"
+VERSION = "2026.12.19.10"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -1220,6 +1220,23 @@ def transcribe_child(src, out, model, dev):
         json.dump({"lines": lines, "lingua": info.language}, f, ensure_ascii=False)
 
 
+def keep_offline(say=False):
+    """Mac: tiene sul disco i brani della scaletta «Pes Band» (config: scaletta_offline)."""
+    if sys.platform != "darwin" or CFG.get("scarica_archivio", "scaletta") == "tutto":
+        return
+    want = [x.strip().lower() for x in str(CFG.get("scaletta_offline", "Pes Band")).split(",") if x.strip()]
+    sc = read_json(os.path.join(LIB, "scalette.json")) or {}
+    n = 0
+    for pl in sc.get("scalette", []):
+        if pl.get("nome", "").strip().lower() in want:
+            for b in pl.get("brani", []):
+                d = os.path.join(LIB, os.path.basename(b.get("id", "")))
+                if b.get("id") and os.path.isdir(d):
+                    ask_download(d); n += 1
+    if say:
+        log("Tengo sul Mac i %d brani della scaletta «%s»; gli altri si scaricano quando li apri." % (n, CFG.get("scaletta_offline", "Pes Band")))
+
+
 def make_shortcut():
     """Crea una volta sola l'icona «PesLab» con il logo sulla Scrivania."""
     here = os.path.dirname(os.path.abspath(__file__))
@@ -1300,6 +1317,10 @@ def main():
             except Exception as e: log("Import:", e)
             try: check_inbox()
             except Exception as e: log("Da scaricare:", e)
+            if n % 30 == 29:
+                _asked.clear()
+                try: keep_offline()
+                except Exception as e: log("Offline:", e)
             if n % 3 == 0: heartbeat()
             if n % 6 == 5:
                 try: take_over()
@@ -1312,18 +1333,17 @@ def main():
     threading.Thread(target=watcher, daemon=True).start()
     def startup_jobs():
         if sys.platform == "darwin":
-            mode = CFG.get("scarica_archivio", "auto")     # "tutto", "scalette" o "auto"
-            free = shutil.disk_usage(LIB).free / 1e9
-            if mode == "tutto" or (mode == "auto" and free > 30):
+            mode = CFG.get("scarica_archivio", "scaletta")   # "tutto" oppure "scaletta"
+            if mode == "tutto":
                 ask_download(LIB)        # scarica l'intero archivio da iCloud in sottofondo
-                log("Scarico tutto l'archivio da iCloud per usarlo anche offline (%.0f GB liberi)." % free)
+                log("Scarico tutto l'archivio da iCloud.")
             else:
-                log("Poco spazio sul disco (%.0f GB liberi): da iCloud scarico solo l'elenco; l'audio di un brano arriva quando lo apri." % free)
-                for n in os.listdir(LIB):
+                for n in os.listdir(LIB):    # l'elenco (titoli, accordi, testi) sempre
                     d = os.path.join(LIB, n)
                     if os.path.isdir(d) and not n.startswith("."):
                         for f in ("info.json", "analysis.json", "lyrics.json", "markers.json"):
                             if os.path.exists(os.path.join(d, f)): ask_download(os.path.join(d, f))
+                keep_offline(True)
         try: resume_pending()
         except Exception as e: log("Ripresa lavori:", e)
         try: backfill_artists()
