@@ -10,7 +10,7 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.18.7"
+VERSION = "2026.12.19.1"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -475,6 +475,45 @@ def fetch_yt_title(sid, url, force=False):
         return title, artist
     except Exception as e:
         log("Titolo YouTube non letto:", e)
+
+
+def add_youtube(url):
+    vid = yt_vid(url)
+    if vid:
+        for o in list_songs():
+            if o.get("url") and yt_vid(o["url"]) == vid:
+                return o["id"], True
+    sid = new_song("Da YouTube…", "youtube")
+    set_info(sid, url=url)
+    threading.Thread(target=fetch_yt_title, args=(sid, url), daemon=True).start()
+    enqueue("youtube", sid, url=url)
+    return sid, False
+
+
+INBOX = "Da scaricare.txt"
+
+
+def check_inbox():
+    """Link YouTube lasciati (anche dall'iPhone) nel file «Da scaricare.txt» dell'archivio."""
+    p = os.path.join(LIB, INBOX)
+    if not os.path.exists(p) or dataless(p):
+        return
+    mine = os.path.join(LIB, ".computer", "inbox-%s-%d.txt" % (socket.gethostname(), int(time.time())))
+    try:
+        os.makedirs(os.path.dirname(mine), exist_ok=True)
+        os.rename(p, mine)          # lo prende un solo computer
+    except OSError:
+        return
+    try:
+        with open(mine, encoding="utf-8-sig", errors="replace") as f:
+            urls = re.findall(r"https?://[^\s<>\"']+", f.read())
+        for u in dict.fromkeys(urls):
+            if "youtu" in u:
+                sid, esiste = add_youtube(u.rstrip(".,;)"))
+                log("Da scaricare.txt:", u, "(già in archivio)" if esiste else "-> in coda")
+        os.remove(mine)
+    except Exception as e:
+        log("Da scaricare.txt:", e)
 
 
 def do_youtube(sid, url):
@@ -949,16 +988,8 @@ class H(BaseHTTPRequestHandler):
                 url = (json.loads(self.body() or b"{}").get("url") or "").strip()
                 if not re.match(r"^https?://", url):
                     return self.send(400, {"errore": "link non valido"})
-                vid = yt_vid(url)
-                if vid:
-                    for o in list_songs():
-                        if o.get("url") and yt_vid(o["url"]) == vid:
-                            return self.send(200, {"id": o["id"], "esistente": True})
-                sid = new_song("Da YouTube…", "youtube")
-                set_info(sid, url=url)
-                threading.Thread(target=fetch_yt_title, args=(sid, url), daemon=True).start()
-                enqueue("youtube", sid, url=url)
-                return self.send(200, {"id": sid})
+                sid, esiste = add_youtube(url)
+                return self.send(200, {"id": sid, "esistente": True} if esiste else {"id": sid})
             if len(p) == 4 and p[:2] == ["api", "brano"] and p[3] == "riprova":
                 inf = get_info(p[2]) or {}
                 if inf.get("original") and os.path.exists(os.path.join(song_dir(p[2]), inf["original"])):
@@ -1175,6 +1206,8 @@ def main():
         while True:
             try: import_loose_files()
             except Exception as e: log("Import:", e)
+            try: check_inbox()
+            except Exception as e: log("Da scaricare:", e)
             if n % 3 == 0: heartbeat()
             if n % 6 == 5:
                 try: take_over()

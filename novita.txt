@@ -1,3 +1,6 @@
+Versione 2026.12.19.1
+- Link YouTube dall'iPhone: i link scritti nel file «Da scaricare.txt» dell'archivio iCloud vengono scaricati da soli
+
 Versione 2026.12.18.7
 - Scalette: pulsante «✓ Pronta per la serata?» che controlla tracce, accordi e testo di ogni brano e sistema quelli mancanti
 
