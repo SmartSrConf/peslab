@@ -1,4 +1,4 @@
-Versione 2026.12.19.1
+Versione 2026.12.19.2
 - Link YouTube dall'iPhone: i link scritti nel file «Da scaricare.txt» dell'archivio iCloud vengono scaricati da soli
 
 Versione 2026.12.18.7
