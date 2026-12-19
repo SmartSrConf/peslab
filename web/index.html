@@ -1391,7 +1391,7 @@ function sttOf(x) {
 function renderLib() {
   if (libTab === 's') return renderPl();
   const q = $('#libSearch').value.trim().toLowerCase(), el = $('#libList');
-  const rows = lib.filter(x => !q || (x.title || '').toLowerCase().includes(q));
+  const rows = lib.filter(x => !q || matchTA(x, q));
   if (!lib.length) { el.innerHTML = '<div class="muted small">L’archivio è vuoto: aggiungi i vostri MP3 o incolla un link di YouTube. Puoi anche copiare gli MP3 direttamente nella cartella PesLab di iCloud: verranno importati da soli.</div>'; return; }
   el.innerHTML = rows.map(x => { const [t, c] = sttOf(x); return `<div class="li${song && song.sid === x.id ? ' cur' : ''}" data-id="${esc(x.id)}"><b>${esc(x.title)}</b><span class="stt ${c}">${t}</span><span class="bt"><button data-add="${esc(x.id)}" title="Aggiungi alla scaletta">+ Scaletta</button><button data-del="${esc(x.id)}">${delArm === x.id ? 'Conferma' : 'Elimina'}</button></span></div>`; }).join('') || '<div class="muted small">Nessun brano trovato.</div>';
 }
@@ -1967,11 +1967,13 @@ function renamePlaylist() {
   $('#mdName').value = pl.nome; $('#mdName').select(); $('#mdName').onkeydown = ev => { if (ev.key === 'Enter') $('#mdOk').click(); };
 }
 $('#lvRenBtn').onclick = renamePlaylist;
+const fold = t => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const matchTA = (x, q) => { const h = fold((x.title || '') + ' ' + (x.artist || '')); return fold(q).split(/\s+/).filter(Boolean).every(w => h.includes(w)); };
 function renderFind() {
   const pl = pls.scalette.find(x => x.id === curList), q = $('#plFind').value.trim().toLowerCase(), el = $('#plFindRes');
   if (!pl || !q) { el.innerHTML = ''; return; }
-  const res = lib.filter(x => (x.title || '').toLowerCase().includes(q)).slice(0, 8);
-  el.innerHTML = res.map(x => `<div class="tr" data-find="${esc(x.id)}" style="grid-template-columns:minmax(0,1fr) auto"><b>${esc(x.title)}</b><span class="act"><button data-find="${esc(x.id)}">${pl.brani.some(b => b.id === x.id) ? 'Aggiungi di nuovo' : '+ Aggiungi'}</button></span></div>`).join('') || '<div class="muted small" style="padding:8px">Nessun brano trovato.</div>';
+  const res = lib.filter(x => matchTA(x, q)).slice(0, 12);
+  el.innerHTML = res.map(x => `<div class="tr" data-find="${esc(x.id)}" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(x.title)}</b>${x.artist ? ` <span class="muted small">· ${esc(x.artist)}</span>` : ''}</span><span class="act"><button data-find="${esc(x.id)}">${pl.brani.some(b => b.id === x.id) ? 'Aggiungi di nuovo' : '+ Aggiungi'}</button></span></div>`).join('') || '<div class="muted small" style="padding:8px">Nessun brano trovato.</div>';
 }
 $('#plFind').addEventListener('input', renderFind);
 $('#plFindRes').addEventListener('click', e => {
