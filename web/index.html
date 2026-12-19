@@ -846,7 +846,7 @@ function curPos() {
 }
 function gains() {
   const keys = (song && song.stemKeys) || [], any = keys.some(k => st.solo[k]);
-  return { master: 1, s: keys.map(k => st.mute[k] || (any && !st.solo[k]) ? 0 : (st.vol[k] ?? 1)) };
+  return { master: st.fade ?? 1, s: keys.map(k => st.mute[k] || (any && !st.solo[k]) ? 0 : (st.vol[k] ?? 1)) };
 }
 const pr = () => Math.pow(2, (st.semi + st.cents / 100) / 12);
 function pushParams() { if (send) send({ t: 'set', p: { g: gains(), tempo: st.tempo, pr: pr(), loop: { ...st.loop }, click: st.click, countIn: st.countIn } }); }
@@ -1503,7 +1503,7 @@ function renderPl() {
   el.innerHTML = pl.brani.map((b, i) => {
     const it = lib.find(x => x.id === b.id), t = it ? it.title : '(brano eliminato)';
     const set = [(b.semi ? (b.semi > 0 ? '+' : '') + b.semi + ' st' : ''), (b.tempo && b.tempo !== 1 ? Math.round(b.tempo * 100) + '%' : '')].filter(Boolean).join(' · ') || 'originale';
-    return `<div class="li pli${i === plIdx && song && song.sid === b.id ? ' cur' : ''}" data-i="${i}"><span class="n">${++pos}</span><b>${esc(t)}</b><span class="stt">${set}</span><span class="bt"><button data-pl="su" data-i="${i}" aria-label="Sposta su">▲</button><button data-pl="giu" data-i="${i}" aria-label="Sposta giù">▼</button><button data-pl="via" data-i="${i}" aria-label="Togli dalla scaletta">✕</button></span></div>`;
+    return `<div class="li pli${i === plIdx && song && song.sid === b.id ? ' cur' : ''}" data-i="${i}"><span class="n">${i + 1}</span><b>${esc(t)}</b><span class="stt">${set}</span><span class="bt"><button data-pl="su" data-i="${i}" aria-label="Sposta su">▲</button><button data-pl="giu" data-i="${i}" aria-label="Sposta giù">▼</button><button data-pl="via" data-i="${i}" aria-label="Togli dalla scaletta">✕</button></span></div>`;
   }).join('');
 }
 function setTab(t) { libTab = t; $('#tabB').classList.toggle('on', t === 'b'); $('#tabS').classList.toggle('on', t === 's'); $('#plBar').hidden = t !== 's'; $('#libBar').hidden = t === 's'; renderLib(); }
@@ -2142,14 +2142,29 @@ $('#bSeek').addEventListener('pointerup', () => { seekDrag = false; });
 $('#bPlay').onclick = togglePlay;
 $('#bStart').onclick = () => seekT(st.loop.on ? st.loop.a / sr : 0);
 $('#bStop').onclick = () => { if (st.playing) togglePlay(); seekT(0); };
-async function playQGo(i) {
+let fadeT = null;
+function fadeTo(v, ms) {
+  clearInterval(fadeT); const a = st.fade ?? 1, t0 = performance.now();
+  return new Promise(res => { fadeT = setInterval(() => {
+    const k = Math.min(1, (performance.now() - t0) / ms); st.fade = a + (v - a) * k * k * (3 - 2 * k); pushParams();
+    if (k >= 1) { clearInterval(fadeT); res(); }
+  }, 30); });
+}
+async function playQGo(i, keepPlaying) {
   if (!srv || !playQ) return false;
   if (curList !== playQ.list) { curList = playQ.list; }
   const ids = queue(); if (i < 0 || i >= ids.length) return false;
-  await openQ(i); return true;
+  const was = keepPlaying ?? st.playing;
+  if (st.playing) await fadeTo(0, 1500);           // dissolvenza in uscita
+  await openQ(i);
+  if (was) {                                        // dissolvenza in entrata
+    st.fade = 0; pushParams(); await new Promise(r => setTimeout(r, 300));
+    if (!st.playing) togglePlay(); fadeTo(1, 2000);
+  } else { st.fade = 1; pushParams(); }
+  return true;
 }
-$('#bPrev').onclick = () => { if (curPos() / sr > 3) { seekT(0); return; } if (qIdx > 0) playQGo(qIdx - 1); else seekT(0); };
-$('#bNext').onclick = () => { if (qIdx >= 0) playQGo(qIdx + 1); };
+$('#bPrev').onclick = () => { if (curPos() / sr > 3) { seekT(0); return; } if (qIdx > 0) playQGo(qIdx - 1, true); else seekT(0); };
+$('#bNext').onclick = () => { if (qIdx >= 0) playQGo(qIdx + 1, true); };
 // torna al brano in riproduzione
 $('#bar .bl').onclick = () => { if (song) { showPlayer(); setView(view === 'testi' ? 'testi' : view); } };
 // esecuzione continua della scaletta
@@ -2162,7 +2177,7 @@ async function songEnded() {
   status('Fra 4 secondi parte il brano successivo… (premi Stop per fermare)');
   const myIdx = qIdx; await new Promise(r => setTimeout(r, 4000));
   if (st.playing || qIdx !== myIdx || !st.auto) return;
-  if (await playQGo(myIdx + 1)) { await new Promise(r => setTimeout(r, 600)); if (!st.playing) togglePlay(); status(''); }
+  if (await playQGo(myIdx + 1, true)) status('');
   else status('Fine della scaletta.');
 }
 // secondo schermo

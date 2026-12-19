@@ -1,3 +1,6 @@
+Versione 2026.12.19.9
+- ⏭ ◀◀ e cambio automatico: dissolvenza in uscita, il brano successivo parte subito con dissolvenza in entrata
+
 Versione 2026.12.19.8
 - Mac con poco spazio: da iCloud scarica solo l'elenco; l'audio arriva quando apri il brano. In ogni scaletta «📥 Tieni offline» per la serata
 
