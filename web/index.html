@@ -1643,8 +1643,13 @@ async function svcOpen() {
   if (j.errore) h += `<div class="muted small">${esc(j.errore)}</div>`;
   else if (j.nuova) h += `<div>Disponibile: <b style="color:var(--acc)">${esc(j.disponibile)}</b></div>${j.novita ? `<pre style="white-space:pre-wrap;font:14px Inter;margin:0;color:var(--mute)">${esc(j.novita)}</pre>` : ''}<button id="svcGo" class="on" style="min-height:48px">Aggiorna ora</button><div class="muted small">PesLab si riavvia da solo; i brani dell’archivio non vengono toccati. Se un brano è in lavorazione, riparte da capo dopo il riavvio.</div>`;
   else h += `<div class="muted">PesLab è aggiornato.</div>`;
+  h += `<hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><button id="svcQuit">⏻ Chiudi PesLab su questo computer</button>`;
   $('#mdBody').innerHTML = h;
   $('#mdBody').onclick = async e => {
+    if (e.target.closest('#svcQuit')) {
+      try { await fetch('api/chiudi', { method: 'POST' }); } catch (er) {}
+      $('#mdBody').innerHTML = '<div>PesLab è chiuso. Per riaprirlo usa l’icona PesLab sulla Scrivania o nella barra delle applicazioni.</div>'; return;
+    }
     if (!e.target.closest('#svcGo')) return;
     $('#mdBody').innerHTML = '<div>Scarico e installo l’aggiornamento…</div>';
     try {

@@ -10,7 +10,27 @@ import argparse, json, os, queue, re, shutil, socket, subprocess, sys, tempfile,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-VERSION = "2026.12.19.5"
+# Avviato con l'icona (pythonw, senza finestra nera): i messaggi vanno in un file
+# e i programmi esterni (ffmpeg…) non devono aprire finestre
+os.environ.setdefault("PYTHONUTF8", "1")
+WINDOWLESS = sys.stdout is None or os.path.basename(sys.executable).lower().startswith("pythonw")
+if WINDOWLESS:
+    _lp = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(sys.executable))), "peslab.log")
+    try:
+        if os.path.exists(_lp) and os.path.getsize(_lp) > 5_000_000:
+            os.replace(_lp, _lp + ".1")
+        sys.stdout = sys.stderr = open(_lp, "a", encoding="utf-8", buffering=1)
+    except OSError:
+        sys.stdout = sys.stderr = open(os.devnull, "w")
+    if os.name == "nt":
+        _Popen = subprocess.Popen
+        class _QuietPopen(_Popen):
+            def __init__(self, *a, **k):
+                k["creationflags"] = k.get("creationflags", 0) | 0x08000000   # CREATE_NO_WINDOW
+                super().__init__(*a, **k)
+        subprocess.Popen = _QuietPopen
+
+VERSION = "2026.12.19.6"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -979,6 +999,9 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, {"attuale": VERSION, "disponibile": v, "nuova": vt(v) > vt(VERSION), "novita": notes})
                 except Exception as e:
                     return self.send(200, {"attuale": VERSION, "errore": "Non riesco a controllare gli aggiornamenti: " + str(e)[:200]})
+            if p == ["api", "chiudi"]:
+                self.send(200, {"ok": True}); log("PesLab chiuso dalla pagina.")
+                threading.Timer(0.8, lambda: os._exit(0)).start(); return
             if p == ["api", "service", "aggiorna"]:
                 # i brani in lavorazione ripartono da soli dopo il riavvio (resume_pending)
                 try:
@@ -1194,7 +1217,7 @@ def transcribe_child(src, out, model, dev):
 def make_shortcut():
     """Crea una volta sola l'icona «PesLab» con il logo sulla Scrivania."""
     here = os.path.dirname(os.path.abspath(__file__))
-    flag = os.path.join(os.path.dirname(sys.executable), "..", ".icona-creata")
+    flag = os.path.join(os.path.dirname(sys.executable), "..", ".icona-creata2")
     if os.path.exists(flag):
         return
     try:
@@ -1202,9 +1225,11 @@ def make_shortcut():
             bat = os.path.join(here, "Avvia PesLab.bat"); ico = os.path.join(here, "web", "peslab.ico")
             if not os.path.exists(bat):
                 return
+            pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+            q = lambda x: x.replace("'", "''")
             ps = ("$d=[Environment]::GetFolderPath('Desktop');$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'PesLab.lnk'));"
-                  "$s.TargetPath='%s';$s.WorkingDirectory='%s';$s.IconLocation='%s,0';$s.Description='PesLab - Trio Pes Band';$s.WindowStyle=7;$s.Save()"
-                  % (bat.replace("'", "''"), here.replace("'", "''"), ico.replace("'", "''")))
+                  "$s.TargetPath='%s';$s.Arguments='\"%s\"';$s.WorkingDirectory='%s';$s.IconLocation='%s,0';$s.Description='PesLab - Trio Pes Band';$s.Save()"
+                  % (q(pyw), q(os.path.join(here, "server.py")), q(here), q(ico)))
             subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps], check=True, timeout=60,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         elif sys.platform == "darwin":
@@ -1243,7 +1268,22 @@ def main():
     a = ap.parse_args()
     if a.setup:
         setup_models(); return
+    try:   # PesLab è già acceso? allora apri solo il browser
+        with urllib.request.urlopen("http://127.0.0.1:%d/api/stato" % int(CFG.get("porta", 8777)), timeout=2) as r:
+            if json.loads(r.read()).get("peslab"):
+                if not a.no_browser:
+                    webbrowser.open("http://localhost:%d" % int(CFG.get("porta", 8777)))
+                return
+    except Exception:
+        pass
     LIB = library_dir(CFG)
+    if WINDOWLESS:
+        def upd_ytdlp():
+            uv = shutil.which("uv") or os.path.join(os.path.expanduser("~"), ".local", "bin", "uv.exe" if os.name == "nt" else "uv")
+            py = os.path.join(os.path.dirname(sys.executable), "python.exe" if os.name == "nt" else "python")
+            try: subprocess.run([uv, "pip", "install", "--python", py, "-q", "-U", "yt-dlp"], timeout=120)
+            except Exception as e: log("Aggiornamento yt-dlp non riuscito:", e)
+        threading.Thread(target=upd_ytdlp, daemon=True).start()
     threading.Thread(target=worker, daemon=True).start()
     threading.Thread(target=yt_worker, daemon=True).start()
 

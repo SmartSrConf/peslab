@@ -1,3 +1,8 @@
+Versione 2026.12.19.6
+- L'icona PesLab avvia il programma senza finestra nera: nella barra delle applicazioni resta il logo
+- Service → «Chiudi PesLab» per spegnerlo
+- Se PesLab è già acceso, l'icona apre solo la pagina
+
 Versione 2026.12.19.5
 - Icona «PesLab» con il logo Trio Pes Band sulla Scrivania (Windows e Mac), creata da sola al primo avvio
 
