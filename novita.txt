@@ -1,3 +1,7 @@
+Versione 2026.12.19.11
+- Mac: le tracce IA ancora su iCloud vengono scaricate al momento (niente più separazione rapida al loro posto)
+- Un computer non rifà la separazione di un brano già separato da un altro
+
 Versione 2026.12.19.10
 - Mac: da iCloud tiene sul disco solo i brani della scaletta «Pes Band» (pronti subito, anche offline); gli altri si scaricano quando li apri
 

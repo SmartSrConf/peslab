@@ -1433,13 +1433,18 @@ async function loadAIStems(id, files) {
     const list = [];
     for (let i = 0; i < files.length; i++) {
       if (!worker) status('Carico le tracce IA… ' + i + '/' + files.length, i / files.length);
-      const ab = await (await fetch('file/' + encodeURIComponent(id) + '/stems/' + encodeURIComponent(files[i]))).arrayBuffer();
+      const rq = await fetch('file/' + encodeURIComponent(id) + '/stems/' + encodeURIComponent(files[i])); if (!rq.ok) throw new Error('HTTP ' + rq.status);
+      const ab = await rq.arrayBuffer();
       if (song !== me) return;
       list.push(await decode(ab, song.len));
     }
     song.ai = true; applyStems(files.map(f => f.replace(/\.[^.]+$/, '')), list);
     if (!worker) status('Pronto: tracce IA caricate.', null);
-  } catch (e) { status('Non riesco a caricare le tracce IA: ' + e.message, null); }
+  } catch (e) {
+    status('Le tracce IA stanno arrivando da iCloud: riprovo tra poco…', null);
+    me.aiTry = (me.aiTry || 0) + 1;
+    if (me.aiTry < 6) setTimeout(() => { if (song === me && !me.ai) loadAIStems(id, files); }, 15000);
+  }
   finally { me.loadingAI = false; }
 }
 async function uploadFiles(files) {

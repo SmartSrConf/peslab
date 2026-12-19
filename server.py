@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.19.10"
+VERSION = "2026.12.19.11"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -457,6 +457,9 @@ def worker():
             cur = get_info(sid) or {}
             if kind == "separa" and cur.get("host") not in (None, socket.gethostname()):
                 log("Salto", cur.get("title"), ": lo sta lavorando", cur.get("host"))
+                JOBS.pop(sid, None); Q.task_done(); continue
+            if kind == "separa" and not kw.get("force") and cur.get("status") == "pronto" and len(cur.get("stems") or []) >= 4:
+                log("Già separato da un altro computer:", cur.get("title"))   # le tracce arrivano da iCloud
                 JOBS.pop(sid, None); Q.task_done(); continue
             if kind == "separa":
                 set_info(sid, host=socket.gethostname())
@@ -958,6 +961,13 @@ class H(BaseHTTPRequestHandler):
                 f = os.path.realpath(os.path.join(d, *p[2:]))
                 if not f.startswith(d + os.sep) or not os.path.isfile(f):
                     return self.send(404, {"errore": "file non trovato"})
+                if dataless(f):          # Mac: il file è ancora solo su iCloud, lo scarico e aspetto
+                    _asked.discard(f); ask_download(f)
+                    t0 = time.time()
+                    while dataless(f) and time.time() - t0 < 120:
+                        time.sleep(0.5)
+                    if dataless(f):
+                        return self.send(503, {"errore": "file ancora su iCloud"})
                 size = os.path.getsize(f)
                 self.send_response(200)
                 self.send_header("Content-Type", MIME.get(os.path.splitext(f)[1].lower(), "application/octet-stream"))
@@ -1044,7 +1054,7 @@ class H(BaseHTTPRequestHandler):
                 sid = p[2]
                 if not get_info(sid): return self.send(404, {"errore": "brano non trovato"})
                 if sid in JOBS: return self.send(409, {"errore": "lavoro già in corso"})
-                enqueue(p[3], sid)
+                enqueue(p[3], sid, force=True)
                 return self.send(200, {"ok": True})
             self.send(404, {"errore": "non trovato"})
         except Exception as e:
