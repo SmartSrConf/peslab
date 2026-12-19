@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.19.7"
+VERSION = "2026.12.19.8"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -936,7 +936,7 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, f.read(), MIME[".html"])
             if p == ["api", "stato"]:
                 return self.send(200, {"peslab": True, "versione": VERSION, "archivio": LIB, "porta": CFG["porta"], "indirizzi": [f"http://{i}:{CFG['porta']}" for i in lan_ips()],
-                                       "dispositivo": device(), "in_coda": Q.qsize(), "internet": bool((CFG.get("separazione_cloud") or "").strip()), "errore_internet": CLOUD_ERR})
+                                       "dispositivo": device(), "in_coda": Q.qsize(), "mac": sys.platform == "darwin", "internet": bool((CFG.get("separazione_cloud") or "").strip()), "errore_internet": CLOUD_ERR})
             if p == ["api", "scalette"]:
                 repair_conflicts(LIB)
                 sp = os.path.join(LIB, "scalette.json")
@@ -999,6 +999,12 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, {"attuale": VERSION, "disponibile": v, "nuova": vt(v) > vt(VERSION), "novita": notes})
                 except Exception as e:
                     return self.send(200, {"attuale": VERSION, "errore": "Non riesco a controllare gli aggiornamenti: " + str(e)[:200]})
+            if p == ["api", "offline"]:
+                ids = json.loads(self.body() or b"{}").get("ids") or []
+                for i in ids:
+                    d = os.path.join(LIB, os.path.basename(str(i)))
+                    if os.path.isdir(d): ask_download(d)
+                return self.send(200, {"ok": True, "n": len(ids)})
             if p == ["api", "chiudi"]:
                 self.send(200, {"ok": True}); log("PesLab chiuso dalla pagina.")
                 threading.Timer(0.8, lambda: os._exit(0)).start(); return
@@ -1312,15 +1318,12 @@ def main():
                 ask_download(LIB)        # scarica l'intero archivio da iCloud in sottofondo
                 log("Scarico tutto l'archivio da iCloud per usarlo anche offline (%.0f GB liberi)." % free)
             else:
-                log("Poco spazio sul disco (%.0f GB liberi): scarico da iCloud solo i brani delle scalette." % free)
-                try:
-                    sc = read_json(os.path.join(LIB, "scalette.json")) or {}
-                    for pl in sc.get("scalette", []):
-                        for b in pl.get("brani", []):
-                            d = os.path.join(LIB, b.get("id", ""))
-                            if b.get("id") and os.path.isdir(d): ask_download(d)
-                except Exception as e:
-                    log("Scalette:", e)
+                log("Poco spazio sul disco (%.0f GB liberi): da iCloud scarico solo l'elenco; l'audio di un brano arriva quando lo apri." % free)
+                for n in os.listdir(LIB):
+                    d = os.path.join(LIB, n)
+                    if os.path.isdir(d) and not n.startswith("."):
+                        for f in ("info.json", "analysis.json", "lyrics.json", "markers.json"):
+                            if os.path.exists(os.path.join(d, f)): ask_download(os.path.join(d, f))
         try: resume_pending()
         except Exception as e: log("Ripresa lavori:", e)
         try: backfill_artists()

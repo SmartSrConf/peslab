@@ -112,7 +112,7 @@ body.fs #mainCol{max-width:none;padding:2vh 4vw}body.fs .ln.c{font-size:clamp(34
     <section id="listView" hidden>
       <div class="lvh"><div><div class="muted small" id="lvKind">Archivio</div><div class="row" style="flex-wrap:nowrap"><h2 id="lvTitle">Tutti i brani</h2><button id="lvRenBtn" hidden title="Rinomina scaletta" aria-label="Rinomina scaletta">✎ Rinomina</button></div><div class="muted small" id="lvCount"></div></div><span class="sp"></span>
         <div class="row" id="lvTools"><button id="lvDup" title="Trova brani doppi">Cerca doppioni</button><button id="lvNorm" title="Pulisce titoli e autori">Normalizza nomi</button><button id="lvByArtist" title="Mette ogni brano nella scaletta del suo autore">Scalette per autore</button><button id="lvAdd">+ Aggiungi brani</button><input id="lvYt" type="url" placeholder="Link YouTube" aria-label="Link YouTube"><button id="lvYtGo">Scarica</button></div>
-        <div class="row" id="lvPlTools" hidden><button id="lvCheck" class="on" title="Controlla che tutti i brani della scaletta siano pronti">✓ Pronta per la serata?</button><button id="lvClean" hidden>Togli i brani eliminati</button><button id="lvDel">Elimina scaletta</button></div>
+        <div class="row" id="lvPlTools" hidden><button id="lvCheck" class="on" title="Controlla che tutti i brani della scaletta siano pronti">✓ Pronta per la serata?</button><button id="lvOff" hidden title="Scarica da iCloud su questo Mac tutti i brani della scaletta, per usarli senza Internet">📥 Tieni offline</button><button id="lvClean" hidden>Togli i brani eliminati</button><button id="lvDel">Elimina scaletta</button></div>
       </div>
       <input id="lvSearch" type="search" placeholder="Cerca" aria-label="Cerca" style="border:1px solid var(--line);background:var(--panel);border-radius:10px;min-height:42px;padding:0 12px;font-size:16px">
       <div id="plAddBox" hidden style="position:relative"><input id="plFind" type="search" placeholder="Cerca un brano dell’archivio da aggiungere a questa scaletta" aria-label="Cerca brani da aggiungere" style="width:100%;border:1px solid var(--acc);background:var(--panel);border-radius:10px;min-height:46px;padding:0 12px;font-size:16px"><div id="plFindRes" class="tb" style="margin-top:4px"></div></div>
@@ -2047,6 +2047,12 @@ function checkIssues() {
     return { n, id: x.id, t: x.title, p, a };
   }).filter(r => r.p.length);
 }
+$('#lvOff').onclick = async () => {
+  const pl = pls.scalette.find(x => x.id === curList); if (!pl) return;
+  try { await fetch('api/offline', { method: 'POST', body: JSON.stringify({ ids: pl.brani.map(b => b.id) }) }); } catch (e) {}
+  status('Scarico da iCloud i ' + pl.brani.length + ' brani di «' + pl.nome + '»: tienilo acceso e connesso finché le nuvolette nel Finder spariscono.', null);
+};
+setInterval(() => { const b = $('#lvOff'); if (b) b.hidden = !(srv && srv.mac); }, 1000);
 $('#lvCheck').onclick = () => {
   const pl = pls.scalette.find(x => x.id === curList); if (!pl) return;
   const iss = checkIssues(), tot = pl.brani.length;
