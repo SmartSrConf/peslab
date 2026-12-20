@@ -1635,7 +1635,8 @@ async function makeTab() {
   }
   const med = arr => { const s = arr.filter(x => x > 0).sort((p, q) => p - q); return s[s.length >> 1] || 0; };
   const gM = med(info.map(i => i.g)), vM = med(info.map(i => i.v));
-  const solo = info.map(i => i.voiced > 0.45 && i.g > gM * 0.9 && (!V || i.v < vM * 0.4));
+  const vMax = Math.max(...info.map(i => i.v)), noVoice = !V || vMax < 0.02;   // brano strumentale: niente voce
+  const solo = info.map(i => i.voiced > 0.45 && i.g > gM * 0.9 && (noVoice || i.v < Math.max(vM * 0.4, vMax * 0.12)));
   for (let b = 1; b < solo.length - 1; b++) if (!solo[b] && solo[b - 1] && solo[b + 1]) solo[b] = true;   // riempi i buchi di una battuta
   const segs = []; for (let b = 0; b < solo.length; b++) if (solo[b]) { const s = segs[segs.length - 1]; if (s && s.b1 === b - 1) s.b1 = b; else segs.push({ b0: b, b1: b }); }
   // posizione sul manico: programmazione dinamica (mano che si sposta poco)

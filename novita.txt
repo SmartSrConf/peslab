@@ -1,4 +1,4 @@
-Versione 2026.12.20.1
+Versione 2026.12.20.2
 - Nuova scheda «Tab»: tablature per chitarra degli assoli, ricavate dalla traccia chitarra, sincronizzate e scaricabili in .txt
 
 Versione 2026.12.19.12
