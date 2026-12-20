@@ -1261,7 +1261,12 @@ function karLineHTML(line) {
   if (line) for (const k of ch) {
     if (!k.c || k.t1 <= line.t - 0.2 || k.t0 >= line.e) continue;
     let bi = 0; for (let j = 0; j < line.ws.length; j++) if (line.ws[j].a <= Math.max(k.t0, line.t) + 0.12) bi = j;
-    if (!marks.has(bi)) marks.set(bi, chordName(k.c));
+    const nm = chordName(k.c);
+    if (!marks.has(bi)) { marks.set(bi, nm); continue; }
+    if (marks.get(bi).split(' ').pop() === nm) continue;
+    // due accordi sulla stessa parola: metti il nuovo sulla parola dopo (se cade ancora dentro l'accordo), altrimenti accanto
+    if (bi + 1 < line.ws.length && !marks.has(bi + 1) && line.ws[bi + 1].a < k.t1) marks.set(bi + 1, nm);
+    else marks.set(bi, marks.get(bi) + ' ' + nm);
   }
   return line ? line.ws.map((w, j) => `<span class="w" data-j="${j}">${marks.has(j) ? '<i>' + esc(marks.get(j)) + '</i>' : ''}<span class="t">${esc(w.w)}</span></span>`).join('') : '';
 }
@@ -1271,7 +1276,7 @@ function karTick(t) {
   const an = song.an, ch = an ? an.chords : [], K = karLines;
   const ci = an ? chordAt(t) : -1, cc = ci >= 0 ? ch[ci] : null, nc = ci >= 0 ? ch.slice(ci + 1).find(x => x.c) : null;
   let li = -1; for (let j = 0; j < K.length; j++) if (K[j].t <= t + 0.25) li = j;
-  const key = li + '|' + (K.length ? '' : ci) + '|' + st.semi + st.not + K.length + (an ? an.chords.length : 0);
+  const key = li + '|' + (K.length ? '' : ci) + '|' + st.semi + '|' + st.capo + '|' + st.not + K.length + (an ? an.chords.length : 0);
   if (key !== karKey) {
     karKey = key;
     if (K.length) {

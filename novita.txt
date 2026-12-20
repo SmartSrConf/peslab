@@ -1,3 +1,6 @@
+Versione 2026.12.20.6
+- Accordi sopra il testo allineati a quelli in basso (prima, se due accordi cadevano sulla stessa parola, il secondo spariva)
+
 Versione 2026.12.20.5
 - Tablatura che scorre: le note arrivano verso la linea arancione, si accendono quando vanno suonate
 - Durante gli assoli compare da sola anche nella scheda Testi
