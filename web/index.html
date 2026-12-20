@@ -108,6 +108,20 @@ body.fs #mainCol{max-width:none;padding:2vh 4vw}body.fs .ln.c{font-size:clamp(34
 #bar .tp button{border:0;background:none;min-width:36px;min-height:40px;padding:0 8px;font-weight:600}
 #bar .tp span{min-width:5.5em;text-align:center;font:600 15px Inter;font-variant-numeric:tabular-nums}
 #bar #bClick{border-radius:12px}
+@media(min-width:901px){
+  body{padding-bottom:64px}
+  #bar{display:flex;gap:12px;padding:6px clamp(10px,1.5vw,20px);align-items:center}
+  #bar .bl{flex:0 1 190px;min-width:90px}#bar .bl b{font-size:14px}#bar .bl .small{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #bar .bc{flex:1 1 auto;display:flex;align-items:center;gap:10px;min-width:260px}
+  #bar .btns{gap:2px;flex:none}#bar .btns button{width:34px;height:34px;flex:none}#bar .btns svg{transform:scale(.85)}#bar #bPlay{width:40px;height:40px;min-width:40px}
+  #bar .prog{gap:8px;font-size:12px;min-width:120px}#bar .prog input{height:14px}
+  #bar #bBar{display:none}
+  #bar .prog{flex:1 1 auto}
+  #bar .br{flex:0 0 auto;flex-wrap:nowrap;gap:6px}
+  #bar .br>button{min-height:32px;padding:0 9px;font-size:13px;border-radius:10px;white-space:nowrap}
+  #bar .tp button{min-height:32px;min-width:28px;padding:0 6px}#bar .tp span{min-width:4.6em;font-size:13px}#bar .tp{border-radius:10px}
+}
+@media(min-width:901px) and (max-width:1350px){#bar .bl{flex-basis:130px}#bar .br>button{padding:0 7px}}
 @media(max-width:900px){#bar{grid-template-columns:1fr}#bar .bl{display:none}#bar .br{justify-content:center}body{padding-bottom:210px}}
 </style>
 <div id="shell">

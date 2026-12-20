@@ -1,3 +1,6 @@
+Versione 2026.12.20.8
+- Barra in basso compatta su una sola riga (computer da 13-17")
+
 Versione 2026.12.20.7
 - Schermo sul telefono: apri http://<indirizzo del computer>:8777/schermo e vedi testo e accordi del brano che sta suonando
 
