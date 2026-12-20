@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.20.6"
+VERSION = "2026.12.20.7"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -639,6 +639,7 @@ def yt_vid(url):
 
 
 CLOUD_ERR = None
+LIVE = {}   # cosa sta suonando adesso (per lo schermo sul telefono)
 REPLICATE = "https://api.replicate.com/v1"
 REPLICATE_MODEL = "ryan5453/demucs"
 REPLICATE_6S = "b26a4313b4d75983d60657f80dfa93b9beb354f6e4fa29ecd27ffe14d60117f6"
@@ -937,6 +938,14 @@ class H(BaseHTTPRequestHandler):
             if not p or p == ["index.html"]:
                 with open(os.path.join(HERE, "web", "index.html"), "rb") as f:
                     return self.send(200, f.read(), MIME[".html"])
+            if p in (["schermo"], ["schermo.html"]):
+                with open(os.path.join(HERE, "web", "schermo.html"), "rb") as f:
+                    return self.send(200, f.read(), MIME[".html"])
+            if p == ["icona.png"]:
+                with open(os.path.join(HERE, "web", "icona.png"), "rb") as f:
+                    return self.send(200, f.read(), "image/png")
+            if p == ["api", "live"]:
+                return self.send(200, dict(LIVE, ora=time.time()))
             if p == ["api", "stato"]:
                 return self.send(200, {"peslab": True, "versione": VERSION, "archivio": LIB, "porta": CFG["porta"], "indirizzi": [f"http://{i}:{CFG['porta']}" for i in lan_ips()],
                                        "dispositivo": device(), "in_coda": Q.qsize(), "mac": sys.platform == "darwin", "internet": bool((CFG.get("separazione_cloud") or "").strip()), "errore_internet": CLOUD_ERR})
@@ -1014,6 +1023,12 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, {"attuale": VERSION, "disponibile": v, "nuova": vt(v) > vt(VERSION), "novita": notes})
                 except Exception as e:
                     return self.send(200, {"attuale": VERSION, "errore": "Non riesco a controllare gli aggiornamenti: " + str(e)[:200]})
+            if p == ["api", "live"]:
+                try:
+                    LIVE.clear(); LIVE.update(json.loads(self.body() or b"{}")); LIVE["ts"] = time.time()
+                except ValueError:
+                    pass
+                return self.send(200, {"ok": True})
             if p == ["api", "offline"]:
                 ids = json.loads(self.body() or b"{}").get("ids") or []
                 for i in ids:

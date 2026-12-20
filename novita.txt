@@ -1,3 +1,6 @@
+Versione 2026.12.20.7
+- Schermo sul telefono: apri http://<indirizzo del computer>:8777/schermo e vedi testo e accordi del brano che sta suonando
+
 Versione 2026.12.20.6
 - Accordi sopra il testo allineati a quelli in basso (prima, se due accordi cadevano sulla stessa parola, il secondo spariva)
 

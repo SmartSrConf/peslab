@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PesLab Schermo">
+<link rel="apple-touch-icon" href="icona.png">
+<link rel="icon" href="icona.png">
+<title>PesLab · Schermo</title>
+<style>
+:root{--bg:#13100e;--ink:#f6efe9;--mute:#9c8f86;--acc:#ff5a36;--line:#2c2522}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:Inter,-apple-system,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{display:flex;flex-direction:column;padding:max(14px,env(safe-area-inset-top)) 18px max(14px,env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding-bottom:10px}
+header img{width:34px;height:34px;border-radius:8px}header b{font-size:17px;line-height:1.15}header small{display:block;color:var(--mute);font-weight:500;font-size:13px}
+#dot{margin-left:auto;width:10px;height:10px;border-radius:50%;background:var(--mute)}#dot.on{background:#3ecf6e}
+#lyr{flex:1;display:flex;flex-direction:column;justify-content:center;gap:2.2vh;overflow:hidden;padding:10px 0}
+.ln{font-weight:700;font-size:clamp(20px,5.2vw,40px);line-height:1.25;color:var(--mute);opacity:.55;transition:opacity .2s}
+.ln.c{font-size:clamp(28px,8vw,64px);opacity:1;color:var(--ink)}.ln.p{opacity:.3;font-size:clamp(18px,4.4vw,32px)}
+.w{display:inline-block;position:relative;margin-right:.28em;padding-top:1.05em}.w i{position:absolute;top:0;left:0;font-style:normal;font-size:.52em;color:var(--acc);font-weight:800;white-space:nowrap}
+.ln.c .w.on{color:var(--acc)}.ln.c .w.done{color:var(--ink)}.ln.c .w{color:#7d716a}
+#ch{display:flex;align-items:baseline;gap:18px;border-top:1px solid var(--line);padding-top:12px}
+#cur{font-size:clamp(44px,15vw,110px);font-weight:900;color:var(--acc);line-height:1}#nxt{font-size:clamp(20px,6vw,40px);font-weight:700;color:var(--mute)}
+#next{margin-left:auto;text-align:right;color:var(--mute);font-size:13px;max-width:45%}#next b{display:block;color:var(--ink);font-size:15px}
+#wait{color:var(--mute);text-align:center;font-size:18px}
+</style>
+</head>
+<body>
+<header><img src="icona.png" alt=""><div><b id="tt">PesLab</b><small id="ar">In attesa del computer…</small></div><span id="dot" title="Collegato"></span></header>
+<div id="lyr"><div id="wait">Apri un brano su PesLab, sul computer: il testo e gli accordi compaiono qui.</div></div>
+<div id="ch"><span id="cur"></span><span id="nxt"></span><div id="next"></div></div>
+<script>
+const $ = s => document.querySelector(s);
+const NM = { it: ['Do','Do#','Re','Mi♭','Mi','Fa','Fa#','Sol','La♭','La','Si♭','Si'], en: ['C','C#','D','E♭','E','F','F#','G','A♭','A','B♭','B'] };
+let L = {}, got = 0, song = null, sid = null, lines = [], lineKey = '';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const cname = c => c ? NM[L.not || 'en'][(((c.r + (L.semi || 0)) % 12) + 12) % 12] + (c.q ? 'm' : '') : '';
+async function poll() {
+  try {
+    const r = await fetch('api/live', { cache: 'no-store' }); const j = await r.json();
+    L = j; got = performance.now(); $('#dot').classList.toggle('on', !!j.sid && j.ora - j.ts < 8);
+    if (j.sid && j.sid !== sid) { sid = j.sid; song = null; lineKey = ''; const d = await (await fetch('api/brano/' + encodeURIComponent(sid), { cache: 'no-store' })).json(); if (sid === j.sid) { song = d; build(); } }
+  } catch (e) { $('#dot').classList.remove('on'); }
+  setTimeout(poll, 400);
+}
+function build() {
+  const raw = (song.testo && song.testo.lines || []).filter(l => l.t != null);
+  lines = raw.map((l, i) => {
+    const nt = i + 1 < raw.length ? raw[i + 1].t : l.t + 6; let ws;
+    if (l.w && l.w.length) ws = l.w.map(([a, b, w]) => ({ a, b, w }));
+    else { const ps = l.s.split(/\s+/).filter(Boolean), end = Math.min(l.e || nt, l.t + Math.max(1.5, ps.length * .45), nt), tot = ps.reduce((x, p) => x + p.length + 1, 0) || 1; let acc = 0; ws = ps.map(p => { const a = l.t + (end - l.t) * acc / tot; acc += p.length + 1; return { a, b: l.t + (end - l.t) * acc / tot, w: p }; }); }
+    return { t: l.t, e: ws.length ? ws[ws.length - 1].b : nt, ws };
+  });
+  $('#tt').textContent = song.title || L.title || ''; $('#ar').textContent = song.artist || L.artist || '';
+}
+function lineHTML(l, t) {
+  const ch = song.analisi && song.analisi.chords || [], marks = new Map();
+  for (const k of ch) {
+    if (!k.c || k.t1 <= l.t - .2 || k.t0 >= l.e) continue;
+    let bi = 0; for (let j = 0; j < l.ws.length; j++) if (l.ws[j].a <= Math.max(k.t0, l.t) + .12) bi = j;
+    const n = cname(k.c); if (!marks.has(bi)) marks.set(bi, n); else if (marks.get(bi).split(' ').pop() !== n) { if (bi + 1 < l.ws.length && !marks.has(bi + 1) && l.ws[bi + 1].a < k.t1) marks.set(bi + 1, n); else marks.set(bi, marks.get(bi) + ' ' + n); }
+  }
+  return l.ws.map((w, j) => `<span class="w" data-a="${w.a}" data-b="${w.b}">${marks.has(j) ? '<i>' + esc(marks.get(j)) + '</i>' : ''}${esc(w.w)}</span>`).join('');
+}
+function tick() {
+  requestAnimationFrame(tick);
+  if (!song) return;
+  const t = (L.pos || 0) + (L.playing ? (performance.now() - got) / 1000 * (L.tempo || 1) : 0);
+  let li = -1; for (let j = 0; j < lines.length; j++) if (lines[j].t <= t + .25) li = j;
+  const key = sid + '|' + li + '|' + L.semi + L.not;
+  if (key !== lineKey) {
+    lineKey = key;
+    if (!lines.length) $('#lyr').innerHTML = '<div id="wait">Testo non ancora disponibile per questo brano.</div>';
+    else $('#lyr').innerHTML = [li - 1, li, li + 1, li + 2, li + 3].map((j, k) => `<div class="ln ${k === 0 ? 'p' : k === 1 ? 'c' : ''}">${j >= 0 && j < lines.length ? lineHTML(lines[j], t) : (k === 1 && li < 0 ? '♪' : '')}</div>`).join('');
+  }
+  document.querySelectorAll('.ln.c .w').forEach(w => { const a = +w.dataset.a, b = +w.dataset.b; w.classList.toggle('on', a <= t && t < b); w.classList.toggle('done', t >= b); });
+  const ch = song.analisi && song.analisi.chords || []; let i = -1; for (let j = 0; j < ch.length; j++) if (ch[j].t0 <= t) i = j;
+  const c = i >= 0 ? ch[i] : null, n = i >= 0 ? ch.slice(i + 1).find(x => x.c) : null;
+  $('#cur').textContent = c && c.c ? cname(c.c) : ''; $('#nxt').textContent = n ? 'poi ' + cname(n.c) : '';
+  $('#next').innerHTML = L.next ? 'Prossimo<b>' + esc(L.next) + '</b>' : '';
+}
+poll(); requestAnimationFrame(tick);
+// lo schermo resta acceso (dove il browser lo permette)
+document.addEventListener('click', () => { try { navigator.wakeLock && navigator.wakeLock.request('screen'); } catch (e) {} }, { once: true });
+</script>
+</body>
+</html>
