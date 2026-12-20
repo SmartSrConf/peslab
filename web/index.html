@@ -1605,6 +1605,7 @@ async function pitchTrack(x, fs, onp) {
 function rmsOf(L, a, b) { let s = 0, n = 0; for (let i = a; i < b; i += 64) { const v = L[i] / 32768; s += v * v; n++; } return n ? Math.sqrt(s / n) : 0; }
 async function makeTab() {
   const ks = song.stemKeys || [], gi = ks.indexOf('guitar');
+  if (song.loadingAI || !song.an) return { err: 'attendi' };
   if (!song.ai || gi < 0) return { err: 'Per la tablatura serve la traccia «Chitarra» della separazione IA (6 tracce).' };
   if (!song.an || !song.an.beats || song.an.beats.length < 8) return { err: 'Servono prima gli accordi e il tempo del brano (apri la scheda Accordi).' };
   const G = song.stems[gi], ds = sr > 30000 ? 2 : 1, fs = sr / ds, n = Math.floor(G.L.length / ds), x = new Float32Array(n);
@@ -1678,7 +1679,13 @@ async function renderTab(force) {
     song.tabBusy = false; status('', null);
   }
   const T = song.tab;
-  if (T.err) { el.innerHTML = `<p class="muted">${esc(T.err)}</p>`; return; }
+  if (T.err) {
+    song.tab = null;                                       // non tenere l'errore: riprova appena le tracce sono pronte
+    const me = song, wait = me.loadingAI || !me.an;
+    el.innerHTML = `<p class="muted">${wait ? 'Carico le tracce IA e gli accordi del brano… la tablatura arriva tra poco.' : esc(T.err)}</p>`;
+    if (wait) setTimeout(() => { if (song === me && view === 'tab') renderTab(); }, 2500);
+    return;
+  }
   const per = innerWidth < 900 ? 1 : innerWidth < 1300 ? 2 : 3;
   const h = [`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><b>Tablature degli assoli</b><span class="muted small">automatiche, da controllare a orecchio · accordatura standard</span><span style="flex:1"></span><button id="tabAll">${song.tabAll ? 'Solo gli assoli' : 'Tutta la chitarra'}</button><button id="tabTxt">Scarica .txt</button></div>`];
   const segs = song.tabAll ? [{ b0: 0, b1: T.bars.length - 2 }] : T.segs;
