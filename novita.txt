@@ -1,3 +1,6 @@
+Versione 2026.12.20.9
+- Clic sulla tonalità (o sui bpm) nella barra in basso: torna all'originale
+
 Versione 2026.12.20.8
 - Barra in basso compatta su una sola riga (computer da 13-17")
 

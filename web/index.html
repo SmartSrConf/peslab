@@ -106,7 +106,7 @@ body.fs #mainCol{max-width:none;padding:2vh 4vw}body.fs .ln.c{font-size:clamp(34
 #bar .bl{cursor:pointer}#bar .bl:hover b{text-decoration:underline}
 #bar .tp{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 #bar .tp button{border:0;background:none;min-width:36px;min-height:40px;padding:0 8px;font-weight:600}
-#bar .tp span{min-width:5.5em;text-align:center;font:600 15px Inter;font-variant-numeric:tabular-nums}
+#bar .tp span{cursor:pointer;min-width:5.5em;text-align:center;font:600 15px Inter;font-variant-numeric:tabular-nums}
 #bar #bClick{border-radius:12px}
 @media(min-width:901px){
   body{padding-bottom:64px}
@@ -2441,6 +2441,10 @@ $('#bTm').onclick = () => setTempo(st.tempo * 100 - 5);
 $('#bTp').onclick = () => setTempo(st.tempo * 100 + 5);
 $('#bKm').onclick = () => setSemi(st.semi - 1);
 $('#bKp').onclick = () => setSemi(st.semi + 1);
+$('#bKey').onclick = () => { if (st.semi) { setSemi(0); status('Tonalità originale.', null); } };
+$('#bKey').title = 'Clic: torna alla tonalità originale';
+$('#bBpm').onclick = () => { if (st.tempo !== 1) { setTempo(100); status('Velocità originale.', null); } };
+$('#bBpm').title = 'Clic: torna alla velocità originale';
 
 // ---------- youtube search ----------
 const ytUrl = () => 'https://www.youtube.com/results?search_query=' + encodeURIComponent($('#ytQ').value.trim());
