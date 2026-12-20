@@ -98,7 +98,8 @@ body{padding-bottom:128px}
 body.fs header,body.fs #side,body.fs #playerView .ptop,body.fs #listView{display:none!important}
 body.fs #shell{display:block}body.fs #pnl-testi{display:grid!important}body.fs #pnl-accordi,body.fs #pnl-tracce,body.fs #pnl-strumenti{display:none!important}
 body.fs #mainCol{max-width:none;padding:2vh 4vw}body.fs .ln.c{font-size:clamp(34px,5.4vw,72px)}body.fs .ln{font-size:clamp(22px,3vw,38px)}
-#pnl-tab{padding:14px 18px;overflow:auto}.tabseg{margin:14px 0 22px}.tabgo{margin-bottom:8px}
+#pnl-tab{padding:14px 18px;overflow:auto}#tLane{width:100%;height:230px;display:block;background:color-mix(in srgb,var(--ink) 4%,transparent);border-radius:14px}
+#kLane{width:100%;height:170px;display:block;margin:8px 0 4px;background:color-mix(in srgb,var(--ink) 4%,transparent);border-radius:14px}.tabseg{margin:14px 0 22px}.tabgo{margin-bottom:8px}
 .tabrow{display:flex;gap:0;margin:6px 0}.tabbar{margin:0;font:600 15px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ink);padding:4px 2px;border-radius:6px;white-space:pre}
 .tabbar.on{background:color-mix(in srgb,var(--acc) 22%,transparent);outline:1px solid var(--acc)}
 #bFs.on,#bAuto.on{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
@@ -260,6 +261,7 @@ main{max-width:1280px;margin:0 auto;padding:18px clamp(14px,3vw,28px) 40px;displ
 </style>
   <section class="kar" id="kar">
     <div class="hd"><span class="muted small" id="karHint"></span><span class="muted small" id="karNote"></span></div>
+    <canvas id="kLane" hidden aria-label="Tablatura dell’assolo che scorre"></canvas>
     <div class="kar2" id="kar2"><div class="ln" id="ln0"></div><div class="ln c" id="ln1"></div><div class="ln n1" id="ln2"></div><div class="ln n2" id="ln3"></div><div class="ln n3" id="ln4"></div><div class="ln n3" id="ln5"></div><div class="ln n4" id="ln6"></div></div>
     <div class="kd2" id="kd"></div>
   </section>
@@ -1669,11 +1671,63 @@ function tabText(T, seg) {
   }
   return out;
 }
+// ---- Tablatura che scorre (stile videogioco): note che arrivano verso la linea ----
+function drawLane(c, t, big) {
+  const T = song && song.tab; if (!c || !T || !T.notes) return;
+  const dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight; if (!W || !H) return;
+  if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+  const acc = css('--acc'), ink = css('--ink'), mute = css('--mute'), line = css('--line');
+  const top = big ? 34 : 24, bot = H - (big ? 14 : 8), gap = (bot - top) / 5, px = (big ? 170 : 140) * (W > 900 ? 1 : .8) / st.tempo, X0 = Math.min(160, W * .2) + 30;
+  const X = tt => X0 + (tt - t) * px, tL = t - (X0 - 30) / px, tR = t + (W - X0) / px;
+  // battute
+  x.font = '600 11px Inter'; x.textAlign = 'left';
+  T.bars.forEach((bt, i) => { const xx = X(bt); if (xx < 30 || xx > W) return; x.fillStyle = line; x.fillRect(xx, top - 4, 1, bot - top + 8); x.fillStyle = mute; x.fillText(String(i + 1), xx + 3, top - 8); });
+  // corde
+  for (let s = 0; s < 6; s++) { const y = top + s * gap; x.fillStyle = mute; x.globalAlpha = .55; x.fillRect(30, y, W - 30, 1 + (s > 2 ? .6 : 0)); x.globalAlpha = 1; x.font = '700 13px Inter'; x.textAlign = 'center'; x.fillText(SNAME[s], 14, y + 4); }
+  // note
+  x.save(); x.beginPath(); x.rect(28, 0, W - 28, H); x.clip();
+  const r = big ? 13 : 11; x.font = `800 ${big ? 15 : 13}px Inter`; x.textAlign = 'center';
+  for (const n of T.notes) {
+    if (n.t1 < tL || n.t0 > tR) continue;
+    const y = top + n.s * gap, x0 = X(n.t0), x1 = Math.max(x0, X(n.t1)), on = n.t0 <= t && t < n.t1, past = n.t1 <= t;
+    x.globalAlpha = past ? .3 : 1;
+    x.fillStyle = on ? acc : ink; x.globalAlpha *= on ? .5 : .18; x.fillRect(x0, y - 3, x1 - x0, 6); x.globalAlpha = past ? .3 : 1;
+    x.beginPath(); x.arc(x0, y, on ? r + 3 : r, 0, 7); x.fillStyle = on ? acc : '#1c1715'; x.fill(); x.lineWidth = 2; x.strokeStyle = on ? acc : ink; x.stroke();
+    x.fillStyle = on ? '#fff' : ink; x.fillText(String(n.fr), x0, y + (big ? 5 : 4.5));
+  }
+  x.globalAlpha = 1; x.restore();
+  // linea di esecuzione
+  x.fillStyle = acc; x.fillRect(X0 - 1, top - 10, 3, bot - top + 20);
+}
+function inSolo(t) {
+  const T = song && song.tab; if (!T || !T.segs) return null;
+  for (const sg of T.segs) { const a = T.bars[sg.b0] - (T.bars[sg.b0 + 1] - T.bars[sg.b0]), z = T.bars[sg.b1 + 1]; if (t >= a && t < z) return sg; }
+  return null;
+}
+function laneLoop() {
+  requestAnimationFrame(laneLoop);
+  if (!song || !song.tab || !song.tab.notes) { $('#kLane').hidden = true; return; }
+  const t = curPos() / sr;
+  if (view === 'tab') drawLane($('#tLane'), t, true);
+  const show = view === 'testi' && !!inSolo(t);
+  if ($('#kLane').hidden === show) $('#kLane').hidden = !show;
+  if (show) drawLane($('#kLane'), t, false);
+}
+requestAnimationFrame(laneLoop);
+// prepara la tablatura in sottofondo appena le tracce IA e gli accordi sono pronti
+setInterval(async () => {
+  if (!song || song.tab || song.tabBusy || !song.ai || song.loadingAI || !song.an || !(song.stemKeys || []).includes('guitar')) return;
+  const me = song; me.tabBusy = true;
+  try { const T = await makeTab(); if (song === me) { me.tab = T.err ? { err: T.err } : T; status('', null); if (view === 'tab') renderTab(); } }
+  catch (e) {} finally { me.tabBusy = false; }
+}, 2000);
+
 const fmtT = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 async function renderTab(force) {
   const el = $('#pnl-tab'); if (!song) { el.innerHTML = '<p class="muted">Apri un brano.</p>'; return; }
   if (!song.tab || force) {
-    if (song.tabBusy) return; song.tabBusy = true;
+    if (song.tabBusy) { el.innerHTML = '<p class="muted">Sto preparando la tablatura…</p>'; setTimeout(() => { if (view === 'tab') renderTab(); }, 1500); return; } song.tabBusy = true;
     el.innerHTML = '<p class="muted">Ascolto la traccia della chitarra e cerco gli assoli…</p>';
     try { song.tab = await makeTab(); } catch (e) { song.tab = { err: 'Non sono riuscito a fare la tablatura: ' + e.message }; }
     song.tabBusy = false; status('', null);
@@ -1687,7 +1741,7 @@ async function renderTab(force) {
     return;
   }
   const per = innerWidth < 900 ? 1 : innerWidth < 1300 ? 2 : 3;
-  const h = [`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><b>Tablature degli assoli</b><span class="muted small">automatiche, da controllare a orecchio · accordatura standard</span><span style="flex:1"></span><button id="tabAll">${song.tabAll ? 'Solo gli assoli' : 'Tutta la chitarra'}</button><button id="tabTxt">Scarica .txt</button></div>`];
+  const h = [`<canvas id="tLane" aria-label="Tablatura che scorre"></canvas><p class="muted small" style="margin:6px 0 14px">Le note arrivano da destra: suonale quando toccano la linea arancione. Il numero è il tasto, la riga è la corda (e = cantino, E = la più grossa). Durante gli assoli la tablatura compare da sola anche nella scheda Testi.</p>`, `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><b>Tablature degli assoli</b><span class="muted small">automatiche, da controllare a orecchio · accordatura standard</span><span style="flex:1"></span><button id="tabAll">${song.tabAll ? 'Solo gli assoli' : 'Tutta la chitarra'}</button><button id="tabTxt">Scarica .txt</button></div>`];
   const segs = song.tabAll ? [{ b0: 0, b1: T.bars.length - 2 }] : T.segs;
   if (!segs.length) h.push('<p class="muted">Non ho trovato assoli di chitarra (parti senza voce con chitarra melodica). Prova «Tutta la chitarra».</p>');
   segs.forEach((sg, i) => {

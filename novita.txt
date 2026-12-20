@@ -1,3 +1,8 @@
+Versione 2026.12.20.5
+- Tablatura che scorre: le note arrivano verso la linea arancione, si accendono quando vanno suonate
+- Durante gli assoli compare da sola anche nella scheda Testi
+- La tablatura si prepara in sottofondo appena apri il brano
+
 Versione 2026.12.20.4
 - Nuova scheda «Tab»: tablature per chitarra degli assoli, ricavate dalla traccia chitarra, sincronizzate e scaricabili in .txt
 
