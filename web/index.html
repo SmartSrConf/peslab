@@ -62,7 +62,7 @@ body{padding-bottom:128px}
 .lvh h2{font-size:clamp(28px,4vw,44px)}.lvh .sp{flex:1}
 .lvh input{border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:42px;padding:0 12px;font-size:16px;min-width:14em}
 .tb{display:grid;gap:2px}
-.tr{display:grid;grid-template-columns:var(--cols,1.6rem 2.2rem minmax(0,1fr) 10rem 10rem 5.5rem 8rem 3.5rem 4.5rem 3.5rem 13.5rem);gap:12px;align-items:center;padding:8px 10px;border-radius:10px;cursor:pointer}
+.tr{display:grid;grid-template-columns:var(--cols,1.6rem 2.2rem minmax(0,1fr) 10rem 10rem 5.5rem 8rem 3.5rem 4.5rem 3.5rem 6.5rem 13.5rem);gap:12px;align-items:center;padding:8px 10px;border-radius:10px;cursor:pointer}
 .tr:hover{background:var(--panel)}.tr.cur{background:var(--panel);box-shadow:inset 3px 0 0 var(--acc)}
 .tr.hd{cursor:default;color:var(--mute);font-size:13px;border-bottom:1px solid var(--line);border-radius:0}.tr.hd:hover{background:none}
 .tr .n{color:var(--mute);font-variant-numeric:tabular-nums}.tr b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1902,6 +1902,11 @@ $('#side').addEventListener('click', e => { if (e.target.closest('#svcBtn')) svc
 $('#side').addEventListener('dblclick', e => { const l = e.target.closest('[data-l]'); if (l && l.dataset.l) { curList = l.dataset.l; showList(); renamePlaylist(); } });
 $('#side').addEventListener('input', e => { if (e.target.id === 'plSearch') { plQ = e.target.value; $('#plItems').innerHTML = plItems(); } });
 $('#side').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'sideNew') { e.preventDefault(); $('#sideNewGo').click(); } });
+function fmtAdd(ts) {
+  const d = new Date(ts * 1000), now = new Date(), dd = Math.floor((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
+  const hm = d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  return dd === 0 ? 'oggi ' + hm : dd === 1 ? 'ieri ' + hm : d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: dd > 300 ? '2-digit' : undefined });
+}
 function renderList() {
   const pl = curList && pls.scalette.find(x => x.id === curList), q = pl ? '' : $('#lvSearch').value.trim().toLowerCase(), vw = VIEWS[curList];
   $('#lvKind').textContent = pl ? 'Scaletta' : 'Archivio'; $('#lvTitle').textContent = pl ? pl.nome : vw ? vw[1] : 'Tutti i brani';
@@ -1915,11 +1920,11 @@ function renderList() {
   for (const p of pls.scalette) for (const b of p.brani) { const a = inPl.get(b.id) || []; if (!a.includes(p.nome)) a.push(p.nome); inPl.set(b.id, a); }
   const vis = rows.filter(r => !q || (r.x && ((r.x.title || '') + ' ' + (r.x.artist || '')).toLowerCase().includes(q)));
   const allOn = vis.length && vis.every(r => sel.has(pl ? 'i' + r.i : r.x && r.x.id));
-  let h = `<div class="tr hd"><input type="checkbox" id="selAll" aria-label="Seleziona tutti"${allOn ? ' checked' : ''}><span>#</span><span data-sort="t">Titolo${ar('t')}<i class="rz" data-c="2" title="Trascina per allargare"></i></span><span class="ar" data-sort="a">Artista${ar('a')}<i class="rz" data-c="3"></i></span><span class="sc" data-sort="s">Scalette${ar('s')}<i class="rz" data-c="4"></i></span><span class="fo" data-sort="f">Fonte${ar('f')}<i class="rz" data-c="5"></i></span><span class="stt2" data-sort="st">Stato${ar('st')}<i class="rz" data-c="6"></i></span><span class="m" data-sort="b">BPM${ar('b')}</span><span class="m" data-sort="k">Tonalità${ar('k')}</span><span class="m" data-sort="d">Durata${ar('d')}</span><span></span></div>`;
+  let h = `<div class="tr hd"><input type="checkbox" id="selAll" aria-label="Seleziona tutti"${allOn ? ' checked' : ''}><span>#</span><span data-sort="t">Titolo${ar('t')}<i class="rz" data-c="2" title="Trascina per allargare"></i></span><span class="ar" data-sort="a">Artista${ar('a')}<i class="rz" data-c="3"></i></span><span class="sc" data-sort="s">Scalette${ar('s')}<i class="rz" data-c="4"></i></span><span class="fo" data-sort="f">Fonte${ar('f')}<i class="rz" data-c="5"></i></span><span class="stt2" data-sort="st">Stato${ar('st')}<i class="rz" data-c="6"></i></span><span class="m" data-sort="b">BPM${ar('b')}</span><span class="m" data-sort="k">Tonalità${ar('k')}</span><span class="m" data-sort="d">Durata${ar('d')}</span><span class="m cr" data-sort="c" title="Quando il brano è stato aggiunto all’archivio">Aggiunto${ar('c')}</span><span></span></div>`;
   const sv = r => { const x = r.x || {}, b = r.b || {}; switch (sortBy.k) {
     case 't': return (x.title || '').toLowerCase(); case 'a': return (x.artist || '\uffff').toLowerCase();
     case 's': return ((inPl.get(x.id) || []).join(', ') || '\uffff').toLowerCase(); case 'st': return stLabel(x)[0];
-    case 'f': return srcLbl(x); case 'b': return x.bpm ? x.bpm * (b.tempo || 1) : 1e9; case 'k': return x.key ? ((x.key.r + (b.semi || 0)) % 12 + 12) % 12 + x.key.q * 0.5 : 99; case 'd': return x.dur || 1e9; } return r.i; };
+    case 'f': return srcLbl(x); case 'b': return x.bpm ? x.bpm * (b.tempo || 1) : 1e9; case 'k': return x.key ? ((x.key.r + (b.semi || 0)) % 12 + 12) % 12 + x.key.q * 0.5 : 99; case 'd': return x.dur || 1e9; case 'c': return -(x.created || 0); } return r.i; };
   const ordered = sortBy.k ? [...rows].sort((p, q2) => { const a = sv(p), c = sv(q2); return (a < c ? -1 : a > c ? 1 : 0) * sortBy.dir; }) : rows;
   let pos = 0;
   h += ordered.filter(r => !q || (r.x && ((r.x.title || '') + ' ' + (r.x.artist || '')).toLowerCase().includes(q))).map(({ i, b, x }) => {
@@ -1929,7 +1934,7 @@ function renderList() {
     const act = edit + (pl ? `<button data-addto="${esc(b.id)}" title="Aggiungi anche a un’altra scaletta">+</button><button data-pl="su" data-i="${i}" aria-label="Sposta su">▲</button><button data-pl="giu" data-i="${i}" aria-label="Sposta giù">▼</button><button data-pl="via" data-i="${i}" aria-label="Togli">✕</button>`
       : `<button data-addto="${esc(x.id)}">+ Scaletta</button><button data-del="${esc(x.id)}">${delArm === x.id ? 'Conferma' : 'Elimina'}</button>`);
     const sk = pl ? 'i' + i : (x && x.id);
-    return `<div class="tr${song && x && song.sid === x.id ? ' cur' : ''}" data-r="${i}"><input type="checkbox" data-sel="${esc(sk)}" aria-label="Seleziona"${sel.has(sk) ? ' checked' : ''}><span class="n">${i + 1}</span><b>${esc(x ? x.title : '(brano eliminato)')}</b><span class="ar m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x && x.artist || '–')}</span><span class="sc m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc((x && inPl.get(x.id) || []).join(', '))}">${x && inPl.get(x.id) ? esc(inPl.get(x.id).join(', ')) : '<span style="color:var(--acc)">nessuna</span>'}</span><span class="fo m">${x ? srcLbl(x) : ''}</span><span class="stt2 m ${c}">${t}</span><span class="m">${bpm}</span><span class="m">${key}${semi ? ' <small>(' + (semi > 0 ? '+' : '') + semi + ')</small>' : ''}</span><span class="m">${dur}</span><span class="act">${act}</span></div>`;
+    return `<div class="tr${song && x && song.sid === x.id ? ' cur' : ''}" data-r="${i}"><input type="checkbox" data-sel="${esc(sk)}" aria-label="Seleziona"${sel.has(sk) ? ' checked' : ''}><span class="n">${i + 1}</span><b>${esc(x ? x.title : '(brano eliminato)')}</b><span class="ar m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x && x.artist || '–')}</span><span class="sc m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc((x && inPl.get(x.id) || []).join(', '))}">${x && inPl.get(x.id) ? esc(inPl.get(x.id).join(', ')) : '<span style="color:var(--acc)">nessuna</span>'}</span><span class="fo m">${x ? srcLbl(x) : ''}</span><span class="stt2 m ${c}">${t}</span><span class="m">${bpm}</span><span class="m">${key}${semi ? ' <small>(' + (semi > 0 ? '+' : '') + semi + ')</small>' : ''}</span><span class="m">${dur}</span><span class="m cr" title="${x && x.created ? new Date(x.created * 1000).toLocaleString('it-IT') : ''}">${x && x.created ? fmtAdd(x.created) : '–'}</span><span class="act">${act}</span></div>`;
   }).join('');
   if (!rows.length) h += `<div class="muted" style="padding:16px">${pl ? 'Scaletta vuota: apri «Tutti i brani» e usa «+ Scaletta».' : curList === '@dl' ? 'Nessun brano in lavorazione.' : curList === '@new' ? 'Tutto sistemato: ogni brano pronto è in almeno una scaletta.' : 'Archivio vuoto: aggiungi i vostri MP3 o un link YouTube.'}</div>`;
   $('#lvTable').innerHTML = h;
@@ -1939,7 +1944,7 @@ function renderList() {
 let sel = new Set(), selCtx = null;
 let sortBy = (() => { try { return JSON.parse(localStorage.getItem('peslab:sort') || 'null') || { k: '', dir: 1 }; } catch (e) { return { k: '', dir: 1 }; } })();
 // ---------- colonne allargabili ----------
-const COLDEF = [26, 35, 300, 160, 160, 88, 128, 56, 72, 56, 216];
+const COLDEF = [26, 35, 300, 160, 160, 88, 128, 56, 72, 56, 104, 216];
 let cols = (() => { try { const c = JSON.parse(localStorage.getItem('peslab:cols2') || 'null'); if (Array.isArray(c) && c.length === COLDEF.length) return c; } catch (e) {} return null; })();
 function applyCols() { if (cols && innerWidth > 1200) $('#lvTable').style.setProperty('--cols', cols.map(x => x + 'px').join(' ')); else $('#lvTable').style.removeProperty('--cols'); }
 addEventListener('resize', applyCols);

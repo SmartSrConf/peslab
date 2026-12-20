@@ -1,3 +1,6 @@
+Versione 2026.12.20.10
+- Nuova colonna «Aggiunto» (data di inserimento): un clic sull'intestazione mette in cima i brani più recenti
+
 Versione 2026.12.20.9
 - Clic sulla tonalità (o sui bpm) nella barra in basso: torna all'originale
 
