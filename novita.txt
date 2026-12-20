@@ -1,3 +1,6 @@
+Versione 2026.12.20.1
+- Nuova scheda «Tab»: tablature per chitarra degli assoli, ricavate dalla traccia chitarra, sincronizzate e scaricabili in .txt
+
 Versione 2026.12.19.12
 - Mac: le tracce IA ancora su iCloud vengono scaricate al momento (niente più separazione rapida al loro posto)
 - Un computer non rifà la separazione di un brano già separato da un altro

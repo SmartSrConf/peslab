@@ -98,6 +98,9 @@ body{padding-bottom:128px}
 body.fs header,body.fs #side,body.fs #playerView .ptop,body.fs #listView{display:none!important}
 body.fs #shell{display:block}body.fs #pnl-testi{display:grid!important}body.fs #pnl-accordi,body.fs #pnl-tracce,body.fs #pnl-strumenti{display:none!important}
 body.fs #mainCol{max-width:none;padding:2vh 4vw}body.fs .ln.c{font-size:clamp(34px,5.4vw,72px)}body.fs .ln{font-size:clamp(22px,3vw,38px)}
+#pnl-tab{padding:14px 18px;overflow:auto}.tabseg{margin:14px 0 22px}.tabgo{margin-bottom:8px}
+.tabrow{display:flex;gap:0;margin:6px 0}.tabbar{margin:0;font:600 15px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ink);padding:4px 2px;border-radius:6px;white-space:pre}
+.tabbar.on{background:color-mix(in srgb,var(--acc) 22%,transparent);outline:1px solid var(--acc)}
 #bFs.on,#bAuto.on{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
 #bar .bl{cursor:pointer}#bar .bl:hover b{text-decoration:underline}
 #bar .tp{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
@@ -120,9 +123,10 @@ body.fs #mainCol{max-width:none;padding:2vh 4vw}body.fs .ln.c{font-size:clamp(34
       <div class="tb" id="lvTable"></div>
     </section>
     <section id="playerView">
-      <div class="ptop"><button id="pvBack" hidden>← Elenco</button><h2 id="pvTitle"></h2><button id="pvEdit" hidden title="Modifica titolo e autore" aria-label="Modifica titolo e autore">✎</button><span style="flex:1"></span><nav class="tabs" aria-label="Viste"><button data-v="testi" class="on">Testi</button><button data-v="accordi">Accordi</button><button data-v="tracce">Tracce</button><button data-v="strumenti">Strumenti</button></nav></div>
+      <div class="ptop"><button id="pvBack" hidden>← Elenco</button><h2 id="pvTitle"></h2><button id="pvEdit" hidden title="Modifica titolo e autore" aria-label="Modifica titolo e autore">✎</button><span style="flex:1"></span><nav class="tabs" aria-label="Viste"><button data-v="testi" class="on">Testi</button><button data-v="accordi">Accordi</button><button data-v="tracce">Tracce</button><button data-v="tab">Tab</button><button data-v="strumenti">Strumenti</button></nav></div>
       <div class="pnl" id="pnl-testi"></div>
       <div class="pnl" id="pnl-accordi" hidden></div>
+      <div class="pnl" id="pnl-tab" hidden></div>
       <div class="pnl" id="pnl-tracce" hidden></div>
       <div class="pnl" id="pnl-strumenti" hidden></div>
     </section>
@@ -1569,10 +1573,145 @@ function setupLayout() {
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setView(b.dataset.v));
   document.querySelectorAll('main .grid, main section').forEach(x => { if (!x.children.length) x.remove(); });
 }
+// ---- Tablature automatiche degli assoli (dalla traccia chitarra IA) ----
+const TUN = [64, 59, 55, 50, 45, 40], SNAME = ['e', 'B', 'G', 'D', 'A', 'E'];
+async function pitchTrack(x, fs, onp) {
+  const N = 1024, hop = 256, F = 2048, fft = new FFT(F), re = new Float64Array(F), im = new Float64Array(F);
+  const tMin = Math.floor(fs / 1400), tMax = Math.min(N - 2, Math.ceil(fs / 78));
+  const nf = Math.max(0, Math.floor((x.length - N) / hop)), mid = new Float32Array(nf), cl = new Float32Array(nf), rms = new Float32Array(nf);
+  for (let f = 0; f < nf; f++) {
+    const o = f * hop; let e = 0;
+    for (let i = 0; i < N; i++) { const v = x[o + i]; re[i] = v; e += v * v; } re.fill(0, N); im.fill(0);
+    rms[f] = Math.sqrt(e / N);
+    if (e < 1e-6) { if (f % 400 === 0) { onp(f / nf); await new Promise(r => setTimeout(r)); } continue; }
+    fft.run(re, im, false);
+    for (let i = 0; i < F; i++) { re[i] = re[i] * re[i] + im[i] * im[i]; im[i] = 0; }
+    fft.run(re, im, true);                       // autocorrelazione (non normalizzata per F)
+    let m = 2 * e; const nsdf = new Float32Array(tMax + 2);
+    for (let t = 1; t <= tMax + 1; t++) { m -= x[o + t - 1] ** 2 + x[o + N - t] ** 2; nsdf[t] = m > 0 ? 2 * (re[t] / F) / m : 0; }
+    let best = -1, bv = 0, peaks = [], t = tMin;
+    while (t < tMax && nsdf[t] > 0) t++;          // dopo il primo zero
+    for (; t < tMax; t++) if (nsdf[t] > 0 && nsdf[t] >= nsdf[t - 1] && nsdf[t] >= nsdf[t + 1]) peaks.push(t);
+    for (const p of peaks) if (nsdf[p] > bv) bv = nsdf[p];
+    for (const p of peaks) if (nsdf[p] >= 0.88 * bv) { best = p; break; }
+    if (best > 0) {
+      const a = nsdf[best - 1], b = nsdf[best], c = nsdf[best + 1], d = (a - c) / (2 * (a - 2 * b + c) || 1);
+      mid[f] = 69 + 12 * Math.log2(fs / (best + d) / 440); cl[f] = b;
+    }
+    if (f % 400 === 0) { onp(f / nf); await new Promise(r => setTimeout(r)); }
+  }
+  return { mid, cl, rms, hop };
+}
+function rmsOf(L, a, b) { let s = 0, n = 0; for (let i = a; i < b; i += 64) { const v = L[i] / 32768; s += v * v; n++; } return n ? Math.sqrt(s / n) : 0; }
+async function makeTab() {
+  const ks = song.stemKeys || [], gi = ks.indexOf('guitar');
+  if (!song.ai || gi < 0) return { err: 'Per la tablatura serve la traccia «Chitarra» della separazione IA (6 tracce).' };
+  if (!song.an || !song.an.beats || song.an.beats.length < 8) return { err: 'Servono prima gli accordi e il tempo del brano (apri la scheda Accordi).' };
+  const G = song.stems[gi], ds = sr > 30000 ? 2 : 1, fs = sr / ds, n = Math.floor(G.L.length / ds), x = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let s = 0; for (let k = 0; k < ds; k++) s += G.L[i * ds + k] + G.R[i * ds + k]; x[i] = s / (2 * ds * 32768); }
+  const P = await pitchTrack(x, fs, p => status('Ascolto la chitarra… ' + Math.round(p * 100) + '%', p));
+  const { mid, cl, rms, hop } = P, nf = mid.length, fT = f => f * hop / fs;
+  const rs = Array.from(rms).filter(v => v > 0).sort((a, b) => a - b), rThr = (rs[Math.floor(rs.length * .6)] || 0) * 0.35;
+  const v = new Float32Array(nf); for (let f = 0; f < nf; f++) v[f] = cl[f] > 0.8 && rms[f] > rThr && mid[f] > 38 && mid[f] < 90 ? mid[f] : 0;
+  const sm = new Float32Array(nf); for (let f = 2; f < nf - 2; f++) { const w = [v[f - 2], v[f - 1], v[f], v[f + 1], v[f + 2]].filter(Boolean).sort((a, b) => a - b); sm[f] = w.length >= 3 ? w[w.length >> 1] : 0; }
+  const notes = []; let cur = null;
+  for (let f = 0; f < nf; f++) {
+    const m = sm[f];
+    if (m && cur && Math.abs(m - cur.m) < 0.6) { cur.f1 = f; cur.s += m; cur.k++; continue; }
+    if (cur && cur.f1 - cur.f0 >= 6) notes.push({ t0: fT(cur.f0), t1: fT(cur.f1 + 1), midi: Math.round(cur.s / cur.k) });
+    cur = m ? { f0: f, f1: f, m, s: m, k: 1 } : null;
+  }
+  // battute
+  const B = song.an.beats, ph = song.an.phase || 0, bars = [];
+  for (let i = 0; i < B.length; i++) if (((i - ph) % 4 + 4) % 4 === 0) bars.push(B[i]);
+  if (bars.length < 2) return { err: 'Non trovo le battute del brano.' };
+  const bl = bars.length > 2 ? (bars[bars.length - 1] - bars[0]) / (bars.length - 1) : 2; bars.push(bars[bars.length - 1] + bl);
+  // assoli: battute con chitarra melodica forte e voce assente
+  const vi = ks.indexOf('vocals'), V = vi >= 0 ? song.stems[vi] : null, info = [];
+  for (let b = 0; b < bars.length - 1; b++) {
+    const a = bars[b], z = bars[b + 1], fa = Math.floor(a * fs / hop), fz = Math.min(nf, Math.floor(z * fs / hop));
+    let vo = 0; for (let f = fa; f < fz; f++) if (sm[f]) vo++;
+    info.push({ a, z, voiced: fz > fa ? vo / (fz - fa) : 0, g: rmsOf(G.L, Math.floor(a * sr), Math.floor(z * sr)), v: V ? rmsOf(V.L, Math.floor(a * sr), Math.floor(z * sr)) : 0 });
+  }
+  const med = arr => { const s = arr.filter(x => x > 0).sort((p, q) => p - q); return s[s.length >> 1] || 0; };
+  const gM = med(info.map(i => i.g)), vM = med(info.map(i => i.v));
+  const solo = info.map(i => i.voiced > 0.45 && i.g > gM * 0.9 && (!V || i.v < vM * 0.4));
+  for (let b = 1; b < solo.length - 1; b++) if (!solo[b] && solo[b - 1] && solo[b + 1]) solo[b] = true;   // riempi i buchi di una battuta
+  const segs = []; for (let b = 0; b < solo.length; b++) if (solo[b]) { const s = segs[segs.length - 1]; if (s && s.b1 === b - 1) s.b1 = b; else segs.push({ b0: b, b1: b }); }
+  // posizione sul manico: programmazione dinamica (mano che si sposta poco)
+  const cand = m => { const c = []; TUN.forEach((o, s) => { const fr = m - o; if (fr >= 0 && fr <= 22) c.push([s, fr]); }); return c; };
+  const C = notes.map(nn => cand(nn.midi)), cost = [], from = [];
+  C.forEach((cs, i) => {
+    cost[i] = []; from[i] = [];
+    cs.forEach(([s, fr], j) => {
+      const own = (fr > 15 ? (fr - 15) * .6 : 0) + (fr === 0 ? .3 : 0);
+      if (!i || !C[i - 1].length) { cost[i][j] = own + fr * .05; from[i][j] = -1; return; }
+      let bv = 1e9, bk = 0;
+      C[i - 1].forEach(([s2, f2], k) => { const p1 = fr || f2, mv = Math.abs(p1 - f2) * (notes[i].t0 - notes[i - 1].t1 < .4 ? 1 : .3) + Math.abs(s - s2) * .3; const val = cost[i - 1][k] + mv; if (val < bv) { bv = val; bk = k; } });
+      cost[i][j] = bv + own; from[i][j] = bk;
+    });
+  });
+  if (notes.length) { let j = cost[notes.length - 1].indexOf(Math.min(...cost[notes.length - 1])); for (let i = notes.length - 1; i >= 0; i--) { if (!C[i].length) { notes[i].skip = 1; continue; } const [s, fr] = C[i][j]; notes[i].s = s; notes[i].fr = fr; j = from[i][j]; if (j < 0 && i > 0) j = cost[i - 1].indexOf(Math.min(...cost[i - 1])); } }
+  return { notes: notes.filter(n => !n.skip && n.s != null), bars, segs };
+}
+function tabBarCells(T, b) {
+  const a = T.bars[b], z = T.bars[b + 1], L = SNAME.map(() => Array(16).fill('--'));
+  for (const n of T.notes) { if (n.t0 < a || n.t0 >= z) continue; const k = Math.min(15, Math.round((n.t0 - a) / (z - a) * 16)); L[n.s][k] = String(n.fr).padEnd(2, '-'); }
+  return L.map(r => r.join(''));
+}
+function tabText(T, seg) {
+  let out = ''; const per = 3;
+  for (let b = seg.b0; b <= seg.b1; b += per) {
+    const bs = []; for (let k = b; k <= Math.min(seg.b1, b + per - 1); k++) bs.push(tabBarCells(T, k));
+    out += SNAME.map((nm, s) => nm + '|' + bs.map(c => c[s]).join('|') + '|').join('\n') + '\n\n';
+  }
+  return out;
+}
+const fmtT = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+async function renderTab(force) {
+  const el = $('#pnl-tab'); if (!song) { el.innerHTML = '<p class="muted">Apri un brano.</p>'; return; }
+  if (!song.tab || force) {
+    if (song.tabBusy) return; song.tabBusy = true;
+    el.innerHTML = '<p class="muted">Ascolto la traccia della chitarra e cerco gli assoli…</p>';
+    try { song.tab = await makeTab(); } catch (e) { song.tab = { err: 'Non sono riuscito a fare la tablatura: ' + e.message }; }
+    song.tabBusy = false; status('', null);
+  }
+  const T = song.tab;
+  if (T.err) { el.innerHTML = `<p class="muted">${esc(T.err)}</p>`; return; }
+  const per = innerWidth < 900 ? 1 : innerWidth < 1300 ? 2 : 3;
+  const h = [`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><b>Tablature degli assoli</b><span class="muted small">automatiche, da controllare a orecchio · accordatura standard</span><span style="flex:1"></span><button id="tabAll">${song.tabAll ? 'Solo gli assoli' : 'Tutta la chitarra'}</button><button id="tabTxt">Scarica .txt</button></div>`];
+  const segs = song.tabAll ? [{ b0: 0, b1: T.bars.length - 2 }] : T.segs;
+  if (!segs.length) h.push('<p class="muted">Non ho trovato assoli di chitarra (parti senza voce con chitarra melodica). Prova «Tutta la chitarra».</p>');
+  segs.forEach((sg, i) => {
+    h.push(`<div class="tabseg"><button class="tabgo" data-t="${T.bars[sg.b0]}">▶ ${song.tabAll ? 'Dall’inizio' : 'Assolo ' + (i + 1)} · ${fmtT(T.bars[sg.b0])}–${fmtT(T.bars[sg.b1 + 1])} · ${sg.b1 - sg.b0 + 1} battute</button><div class="tabrows">`);
+    for (let b = sg.b0; b <= sg.b1; b += per) {
+      h.push('<div class="tabrow">');
+      for (let k = b; k <= Math.min(sg.b1, b + per - 1); k++) { const c = tabBarCells(T, k); h.push(`<pre class="tabbar" data-b="${k}">${c.map((r, s) => (k === b ? SNAME[s] : '') + '|' + r).join('\n')}</pre>`); }
+      h.push('</div>');
+    }
+    h.push('</div></div>');
+  });
+  el.innerHTML = h.join('');
+  $('#tabAll').onclick = () => { song.tabAll = !song.tabAll; renderTab(); };
+  $('#tabTxt').onclick = () => {
+    const txt = (song.title || 'brano') + ' – tablature (PesLab, automatiche)\n\n' + segs.map((sg, i) => (song.tabAll ? '' : 'Assolo ' + (i + 1) + ' ') + fmtT(T.bars[sg.b0]) + '\n' + tabText(T, sg)).join('\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' })); a.download = (song.title || 'brano').replace(/[^\w\s.-]/g, '') + ' - tablatura.txt'; document.body.append(a); a.click(); a.remove();
+  };
+  el.querySelectorAll('.tabgo').forEach(b => b.onclick = () => { seekT(+b.dataset.t); if (!st.playing) togglePlay(); });
+}
+setInterval(() => {
+  if (view !== 'tab' || !song || !song.tab || !song.tab.bars) return;
+  const t = curPos() / sr, B = song.tab.bars; let b = 0; while (b < B.length - 1 && B[b + 1] <= t) b++;
+  if (song.tabCur === b) return; song.tabCur = b;
+  document.querySelectorAll('.tabbar.on').forEach(x => x.classList.remove('on'));
+  const e = document.querySelector('.tabbar[data-b="' + b + '"]'); if (e) { e.classList.add('on'); if (st.playing) e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+}, 120);
+
 function setView(v) {
   view = v;
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  for (const k of ['testi', 'accordi', 'tracce', 'strumenti']) $('#pnl-' + k).hidden = k !== v;
+  for (const k of ['testi', 'accordi', 'tracce', 'tab', 'strumenti']) $('#pnl-' + k).hidden = k !== v;
+  if (v === 'tab') renderTab();
 }
 function showList() { $('#listView').hidden = false; $('#playerView').hidden = true; renderSide(); renderList(); }
 function showPlayer() { $('#listView').hidden = true; $('#playerView').hidden = false; $('#pvBack').hidden = !srv; $('#pvEdit').hidden = !srv; renderSide(); }
