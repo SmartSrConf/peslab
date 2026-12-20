@@ -1602,7 +1602,7 @@ async function pitchTrack(x, fs, onp) {
   }
   return { mid, cl, rms, hop };
 }
-function rmsOf(L, a, b) { let s = 0, n = 0; for (let i = a; i < b; i += 64) { const v = L[i] / 32768; s += v * v; n++; } return n ? Math.sqrt(s / n) : 0; }
+function rmsOf(L, a, b) { let s = 0, n = 0; b = Math.min(b, L.length); for (let i = a; i < b; i += 64) { const v = L[i] / 32768; s += v * v; n++; } return n ? Math.sqrt(s / n) : 0; }
 async function makeTab() {
   const ks = song.stemKeys || [], gi = ks.indexOf('guitar');
   if (song.loadingAI || !song.an) return { err: 'attendi' };
