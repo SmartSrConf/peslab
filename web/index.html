@@ -1747,7 +1747,7 @@ let liveKey = '', liveT = 0;
 setInterval(() => {
   if (!srv || !song || !song.sid) return;
   const pos = curPos() / sr, k = [song.sid, st.playing, st.tempo, st.semi, st.capo, st.not, Math.round(pos * 2)].join('|');
-  if (k === liveKey && Date.now() - liveT < 3000) return;
+  if (k === liveKey && Date.now() - liveT < 1000) return;
   liveKey = k; liveT = Date.now();
   const ids = qIdx >= 0 ? queue() : [], nx = ids[qIdx + 1] ? lib.find(x => x.id === ids[qIdx + 1]) : null;
   fetch('api/live', { method: 'POST', body: JSON.stringify({ sid: song.sid, pos, playing: st.playing, tempo: st.tempo, semi: st.semi, capo: st.capo, not: st.not,

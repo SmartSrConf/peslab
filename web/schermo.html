@@ -22,7 +22,7 @@ header img{width:34px;height:34px;border-radius:8px}header b{font-size:17px;line
 .w{display:inline-block;position:relative;margin-right:.28em;padding-top:1.05em}.w i{position:absolute;top:0;left:0;font-style:normal;font-size:.52em;color:var(--acc);font-weight:800;white-space:nowrap}
 .ln.c .w.on{color:var(--acc)}.ln.c .w.done{color:var(--ink)}.ln.c .w{color:#7d716a}
 #ch{display:flex;align-items:baseline;gap:18px;border-top:1px solid var(--line);padding-top:12px}
-#cur{font-size:clamp(44px,15vw,110px);font-weight:900;color:var(--acc);line-height:1}#nxt{font-size:clamp(20px,6vw,40px);font-weight:700;color:var(--mute)}
+#cur{font-size:clamp(30px,9vw,64px);font-weight:900;color:var(--acc);line-height:1}#nxt{font-size:clamp(16px,4.5vw,30px);font-weight:700;color:var(--mute)}
 #next{margin-left:auto;text-align:right;color:var(--mute);font-size:13px;max-width:45%}#next b{display:block;color:var(--ink);font-size:15px}
 #wait{color:var(--mute);text-align:center;font-size:18px}
 </style>
@@ -34,16 +34,16 @@ header img{width:34px;height:34px;border-radius:8px}header b{font-size:17px;line
 <script>
 const $ = s => document.querySelector(s);
 const NM = { it: ['Do','Do#','Re','Mi♭','Mi','Fa','Fa#','Sol','La♭','La','Si♭','Si'], en: ['C','C#','D','E♭','E','F','F#','G','A♭','A','B♭','B'] };
-let L = {}, got = 0, song = null, sid = null, lines = [], lineKey = '';
+let L = {}, got = 0, base = 0, shown = 0, song = null, sid = null, lines = [], lineKey = '';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const cname = c => c ? NM[L.not || 'en'][(((c.r + (L.semi || 0)) % 12) + 12) % 12] + (c.q ? 'm' : '') : '';
 async function poll() {
   try {
     const r = await fetch('api/live', { cache: 'no-store' }); const j = await r.json();
-    L = j; got = performance.now(); $('#dot').classList.toggle('on', !!j.sid && j.ora - j.ts < 8);
+    L = j; got = performance.now(); base = (j.pos || 0) + (j.playing && j.ts ? Math.max(0, j.ora - j.ts) * (j.tempo || 1) : 0); $('#dot').classList.toggle('on', !!j.sid && j.ora - j.ts < 8);
     if (j.sid && j.sid !== sid) { sid = j.sid; song = null; lineKey = ''; const d = await (await fetch('api/brano/' + encodeURIComponent(sid), { cache: 'no-store' })).json(); if (sid === j.sid) { song = d; build(); } }
   } catch (e) { $('#dot').classList.remove('on'); }
-  setTimeout(poll, 400);
+  setTimeout(poll, 300);
 }
 function build() {
   const raw = (song.testo && song.testo.lines || []).filter(l => l.t != null);
@@ -67,7 +67,10 @@ function lineHTML(l, t) {
 function tick() {
   requestAnimationFrame(tick);
   if (!song) return;
-  const t = (L.pos || 0) + (L.playing ? (performance.now() - got) / 1000 * (L.tempo || 1) : 0);
+  const target = base + (L.playing ? (performance.now() - got) / 1000 * (L.tempo || 1) : 0);
+  // scorrimento morbido: piccoli scarti si recuperano piano, salti grandi (seek) subito
+  shown = Math.abs(target - shown) > 1.5 ? target : shown + (target - shown) * 0.25;
+  const t = shown;
   let li = -1; for (let j = 0; j < lines.length; j++) if (lines[j].t <= t + .25) li = j;
   const key = sid + '|' + li + '|' + L.semi + L.not;
   if (key !== lineKey) {
