@@ -262,7 +262,7 @@ main{max-width:1280px;margin:0 auto;padding:18px clamp(14px,3vw,28px) 40px;displ
 .ln.gap{font-size:clamp(20px,3vw,30px);opacity:.6}
 .kd2{display:flex;gap:28px;align-items:end;flex-wrap:wrap;justify-content:center;padding:10px 0 30px;position:sticky;bottom:var(--barh,124px);z-index:2;background:linear-gradient(transparent,var(--bg) 22%)}
 .kd2 .nx span{font-size:15px}
-.kd2 div{display:grid;justify-items:center;gap:4px;font:700 18px Sora,Inter,sans-serif;transition:opacity .2s}.kd2 .nx{opacity:.55;font-size:15px}.kd2 .nx2{opacity:.4}.kd2 .nx3{opacity:.3}.kd2 .nx4{opacity:.22}
+.kd2 div{display:grid;justify-items:center;gap:3px;font:700 16px Sora,Inter,sans-serif;transition:opacity .2s}.kd2 .nx{opacity:.55;font-size:15px}.kd2 .nx2{opacity:.4}.kd2 .nx3{opacity:.3}.kd2 .nx4{opacity:.22}
 .kd2 .dots{display:flex;gap:5px;height:12px;align-items:center}.kd2 .dots em{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--mute);opacity:.6}
 .kd2 .cur .dots em.on{background:var(--acc);border-color:var(--acc);opacity:1}.kd2 .cur .dots em.last{border-color:var(--acc)}
 .kd2 .cur.soon .dots em.last{background:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 35%,transparent);animation:pl .5s infinite alternate}
@@ -1295,7 +1295,9 @@ function karTick(t) {
     karKey = key;
     if (K.length) {
       const set = (id, j) => { const el = $(id); el.innerHTML = j >= 0 && j < K.length ? karLineHTML(K[j]) : ''; };
-      set('#ln0', li - 1); set('#ln1', li < 0 ? -1 : li); for (let k = 2; k <= 6; k++) set('#ln' + k, li + k - 1);
+      if (song.karLi !== undefined && li === song.karLi + 1) { const k2 = $('#kar2'); if (k2 && k2.animate) k2.animate([{ transform: 'translateY(28px)', opacity: .55 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.7,.3,1)' }); }
+    song.karLi = li;
+    set('#ln0', li - 1); set('#ln1', li < 0 ? -1 : li); for (let k = 2; k <= 6; k++) set('#ln' + k, li + k - 1);
       if (li < 0) $('#ln1').innerHTML = '<span class="w">♪</span>';
       $('#karHint').textContent = '';
     } else {
@@ -1312,7 +1314,7 @@ function karTick(t) {
   const ck = seq.map(k => k.t0.toFixed(2) + k.c.r + ':' + k.c.q).join(',') + st.semi + st.capo + st.not + $('#diagMode').value;
   if (ck !== song.kdKey) {
     song.kdKey = ck;
-    $('#kd').innerHTML = seq.map((k, j) => `<div class="${j ? 'nx nx' + j : 'cur'}">${diagram(k.c, j ? 84 : 120)}<b class="dots">${'<em></em>'.repeat(nb(k))}</b><span>${chordName(k.c)}</span></div>`).join('');
+    $('#kd').innerHTML = seq.map((k, j) => `<div class="${j ? 'nx nx' + j : 'cur'}">${diagram(k.c, j ? 62 : 88)}<b class="dots">${'<em></em>'.repeat(nb(k))}</b><span>${chordName(k.c)}</span></div>`).join('');
   }
   if (cc && cc.c && seq.length) {
     const ds = $('#kd').firstElementChild?.querySelectorAll('.dots em') || [];
@@ -1604,7 +1606,7 @@ async function pitchTrack(x, fs, onp) {
     const o = f * hop; let e = 0;
     for (let i = 0; i < N; i++) { const v = x[o + i]; re[i] = v; e += v * v; } re.fill(0, N); im.fill(0);
     rms[f] = Math.sqrt(e / N);
-    if (e < 1e-6) { if (f % 400 === 0) { onp(f / nf); await new Promise(r => setTimeout(r)); } continue; }
+    if (e < 1e-6) { if (f % 120 === 0) { onp(f / nf); await new Promise(r => setTimeout(r, st.playing ? 30 : 0)); } continue; }
     fft.run(re, im, false);
     for (let i = 0; i < F; i++) { re[i] = re[i] * re[i] + im[i] * im[i]; im[i] = 0; }
     fft.run(re, im, true);                       // autocorrelazione (non normalizzata per F)
@@ -1619,7 +1621,7 @@ async function pitchTrack(x, fs, onp) {
       const a = nsdf[best - 1], b = nsdf[best], c = nsdf[best + 1], d = (a - c) / (2 * (a - 2 * b + c) || 1);
       mid[f] = 69 + 12 * Math.log2(fs / (best + d) / 440); cl[f] = b;
     }
-    if (f % 400 === 0) { onp(f / nf); await new Promise(r => setTimeout(r)); }
+    if (f % 120 === 0) { onp(f / nf); await new Promise(r => setTimeout(r, st.playing ? 30 : 0)); }
   }
   return { mid, cl, rms, hop };
 }
@@ -1631,7 +1633,7 @@ async function makeTab() {
   if (!song.an || !song.an.beats || song.an.beats.length < 8) return { err: 'Servono prima gli accordi e il tempo del brano (apri la scheda Accordi).' };
   const G = song.stems[gi], ds = sr > 30000 ? 2 : 1, fs = sr / ds, n = Math.floor(G.L.length / ds), x = new Float32Array(n);
   for (let i = 0; i < n; i++) { let s = 0; for (let k = 0; k < ds; k++) s += G.L[i * ds + k] + G.R[i * ds + k]; x[i] = s / (2 * ds * 32768); }
-  const P = await pitchTrack(x, fs, p => status('Ascolto la chitarra… ' + Math.round(p * 100) + '%', p));
+  const P = await pitchTrack(x, fs, p => { if (view === 'tab') status('Ascolto la chitarra… ' + Math.round(p * 100) + '%', p); });
   const { mid, cl, rms, hop } = P, nf = mid.length, fT = f => f * hop / fs;
   const rs = Array.from(rms).filter(v => v > 0).sort((a, b) => a - b), rThr = (rs[Math.floor(rs.length * .6)] || 0) * 0.35;
   const v = new Float32Array(nf); for (let f = 0; f < nf; f++) v[f] = cl[f] > 0.8 && rms[f] > rThr && mid[f] > 38 && mid[f] < 90 ? mid[f] : 0;
@@ -1736,7 +1738,7 @@ function laneLoop() {
 requestAnimationFrame(laneLoop);
 // prepara la tablatura in sottofondo appena le tracce IA e gli accordi sono pronti
 setInterval(async () => {
-  if (!song || song.tab || song.tabBusy || !song.ai || song.loadingAI || !song.an || !(song.stemKeys || []).includes('guitar')) return;
+  if (!song || song.tab || song.tabBusy || st.playing || !song.ai || song.loadingAI || !song.an || !(song.stemKeys || []).includes('guitar')) return;
   const me = song; me.tabBusy = true;
   try { const T = await makeTab(); if (song === me) { me.tab = T.err ? { err: T.err } : T; status('', null); if (view === 'tab') renderTab(); } }
   catch (e) {} finally { me.tabBusy = false; }

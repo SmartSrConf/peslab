@@ -1,3 +1,7 @@
+Versione 2026.12.23.2
+- Testo più fluido sul computer: la riga nuova entra scorrendo, e la tablatura si prepara solo a brano fermo (niente scatti mentre suona)
+- Diagrammi degli accordi in basso più piccoli
+
 Versione 2026.12.23.1
 - Schermo sul telefono: parole sincronizzate e scorrimento più fluido, accordo in basso più piccolo
 
