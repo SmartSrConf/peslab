@@ -1,3 +1,6 @@
+Versione 2026.12.24.2
+- Tasti rapidi: 0 riparte dall'inizio, V voce, P proiezione, S schermo intero
+
 Versione 2026.12.24.1
 - Elenco brani: colonne più strette, pulsanti a icona (✎ + 🗑), tutto entra nello schermo
 - Barra in basso: tasti schermo intero, proiezione e tonalità più grandi

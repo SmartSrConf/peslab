@@ -154,7 +154,7 @@ body.fs #mainCol{max-width:none;padding:2vh 4vw}body.fs .ln.c{font-size:clamp(34
   <div class="bl" title="Torna al brano in riproduzione"><b id="bTitle">–</b><span class="muted small" id="bSub"></span></div>
   <div class="bc">
     <div class="btns">
-      <button id="bStart" title="Torna all’inizio" aria-label="Torna all’inizio"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M4 3h2v14H4zM17 3v14L7 10z" fill="currentColor"/></svg></button>
+      <button id="bStart" title="Torna all’inizio (0 = riparti da capo)" aria-label="Torna all’inizio"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M4 3h2v14H4zM17 3v14L7 10z" fill="currentColor"/></svg></button>
       <button id="bPrev" title="Brano precedente" aria-label="Brano precedente"><svg width="22" height="20" viewBox="0 0 22 20"><path d="M11 3v14L2 10zM20 3v14l-9-7z" fill="currentColor"/></svg></button>
       <button id="bStop" title="Stop" aria-label="Stop"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="1.5" fill="currentColor"/></svg></button>
       <button id="bPlay" title="Play / pausa (spazio)" aria-label="Play"><svg id="bIcPlay" width="20" height="20" viewBox="0 0 20 20"><path d="M5 3l12 7-12 7z" fill="currentColor"/></svg><svg id="bIcPause" width="20" height="20" viewBox="0 0 20 20" hidden><path d="M4 3h4v14H4zM12 3h4v14h-4z" fill="currentColor"/></svg></button>
@@ -167,8 +167,8 @@ body.fs #mainCol{max-width:none;padding:2vh 4vw}body.fs .ln.c{font-size:clamp(34
   <div class="br">
     <button id="bVoc" title="Togli / rimetti la voce (V)">🎤 Voce</button>
     <button id="bTrk" title="Accendi e spegni le tracce">Tracce ▾</button>
-    <button id="bFs" title="Schermo intero (F)" aria-label="Schermo intero">⛶</button>
-    <button id="bScr" title="Apri testo e accordi in una finestra per un altro schermo">📺</button>
+    <button id="bFs" title="Schermo intero (S)" aria-label="Schermo intero">⛶</button>
+    <button id="bScr" title="Apri / chiudi testo e accordi in una finestra per un altro schermo (P)">📺</button>
     <button id="bAuto" title="Esecuzione continua: a fine brano parte il successivo della scaletta">⏭ Auto</button>
     <button id="bClick" title="Metronomo">Click</button>
     <div class="tp" title="Velocità"><button id="bTm" aria-label="Più lento">−</button><span id="bBpm">– bpm</span><button id="bTp" aria-label="Più veloce">+</button></div>
@@ -2436,6 +2436,13 @@ $('#bScr').onclick = () => {
   scr2.document.open();
   scr2.document.write(`<!doctype html><html lang="it"><head><meta charset="utf-8"><title>PesLab · Schermo</title>${css}<style>body{margin:0;padding:3vh 4vw;background:var(--bg);overflow:hidden}#s2t{font:600 2.2vh Inter;color:var(--mute);margin-bottom:1vh}.ln.c{font-size:clamp(34px,5.6vw,90px)}.ln{font-size:clamp(22px,3.2vw,46px)}.kd2{position:fixed;left:0;right:0;bottom:2vh;background:none}</style></head><body class="fs"><div id="s2t"></div><div class="kar2" id="s2k"></div><div class="kd2" id="s2d"></div><p style="position:fixed;right:2vw;bottom:1vh;font:12px Inter;color:var(--mute)">Trascina questa finestra sull'altro schermo e premi F11 / Ctrl+Cmd+F per il tutto schermo</p></body></html>`);
   scr2.document.close(); scr2Key = '';
+  // i tasti funzionano anche quando è attiva la finestra di proiezione
+  scr2.document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (/^[sf]$/i.test(e.key)) { const D = scr2.document; if (D.fullscreenElement) D.exitFullscreen(); else D.documentElement.requestFullscreen?.().catch(() => {}); return; }
+    if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, repeat: e.repeat, bubbles: true, cancelable: true }));
+  });
 };
 setInterval(() => {
   if (!scr2 || scr2.closed) return;
@@ -2491,9 +2498,12 @@ function setFs(on) {
 $('#bFs').onclick = () => setFs(!document.body.classList.contains('fs'));
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('fs')) setFs(false); });
 document.addEventListener('keydown', e => {
-  if (e.target.closest('input,textarea,select') || e.ctrlKey || e.metaKey || e.altKey) return;
-  if ((e.key === 'v' || e.key === 'V') && vocKey()) quickMute(vocKey());
-  if (e.key === 'f' || e.key === 'F') setFs(!document.body.classList.contains('fs'));
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !$('#modal').hidden) return;
+  if (e.target.closest('input,textarea,select') && !['range', 'checkbox'].includes(e.target.type)) return;
+  if (e.key === 'v' || e.key === 'V') $('#bVoc').click();
+  if (e.key === '0' && song) { seekT(0); if (!st.playing) togglePlay(); }
+  if (e.key === 'p' || e.key === 'P') { if (scr2 && !scr2.closed) scr2.close(); else $('#bScr').click(); }
+  if (/^[sf]$/i.test(e.key)) setFs(!document.body.classList.contains('fs'));
   if (e.key === 'Escape' && document.body.classList.contains('fs')) setFs(false);
 });
 const barH = () => document.documentElement.style.setProperty('--barh', $('#bar').offsetHeight + 'px');
