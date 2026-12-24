@@ -1,3 +1,8 @@
+Versione 2026.12.24.1
+- Elenco brani: colonne più strette, pulsanti a icona (✎ + 🗑), tutto entra nello schermo
+- Barra in basso: tasti schermo intero, proiezione e tonalità più grandi
+- Karaoke: riempimento delle parole più morbido e meno lavoro per il computer
+
 Versione 2026.12.23.2
 - Testo più fluido sul computer: la riga nuova entra scorrendo, e la tablatura si prepara solo a brano fermo (niente scatti mentre suona)
 - Diagrammi degli accordi in basso più piccoli
