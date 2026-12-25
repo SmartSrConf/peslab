@@ -102,12 +102,12 @@ body.fs #mainCol{max-width:none;padding:2vh 4vw}body.fs .ln.c{font-size:clamp(34
 #kLane{width:100%;height:170px;display:block;margin:8px 0 4px;background:color-mix(in srgb,var(--ink) 4%,transparent);border-radius:14px}.tabseg{margin:14px 0 22px}.tabgo{margin-bottom:8px}
 .tabrow{display:flex;gap:0;margin:6px 0}.tabbar{margin:0;font:600 15px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ink);padding:4px 2px;border-radius:6px;white-space:pre}
 .tabbar.on{background:color-mix(in srgb,var(--acc) 22%,transparent);outline:1px solid var(--acc)}
-#bFs.on,#bAuto.on{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+#bFs.on,#bAuto.on,#bNote.on{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
 #bar .bl{cursor:pointer}#bar .bl:hover b{text-decoration:underline}
 #bar .tp{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 #bar .tp button{border:0;background:none;min-width:36px;min-height:40px;padding:0 8px;font-weight:600}
 #bar .tp span{cursor:pointer;min-width:5.5em;text-align:center;font:600 15px Inter;font-variant-numeric:tabular-nums}
-#bar #bClick{border-radius:12px}
+#bar #bNote{border-radius:12px}
 @media(min-width:901px){
   body{padding-bottom:64px}
   #bar{display:flex;gap:12px;padding:6px clamp(10px,1.5vw,20px);align-items:center}
@@ -170,7 +170,7 @@ body.fs #mainCol{max-width:none;padding:2vh 4vw}body.fs .ln.c{font-size:clamp(34
     <button id="bFs" title="Schermo intero (S)" aria-label="Schermo intero">⛶</button>
     <button id="bScr" title="Apri / chiudi testo e accordi in una finestra per un altro schermo (P)">📺</button>
     <button id="bAuto" title="Esecuzione continua: a fine brano parte il successivo della scaletta">⏭ Auto</button>
-    <button id="bClick" title="Metronomo">Click</button>
+    <button id="bNote" title="Mostra / nascondi gli accordi sopra il testo" aria-label="Accordi sopra il testo" aria-pressed="false">🎸</button>
     <div class="tp" title="Velocità"><button id="bTm" aria-label="Più lento">−</button><span id="bBpm">– bpm</span><button id="bTp" aria-label="Più veloce">+</button></div>
     <div class="tp" title="Tonalità"><button id="bKm" aria-label="Mezzo tono giù">♭</button><span id="bKey">–</span><button id="bKp" aria-label="Mezzo tono su">♯</button></div>
   </div>
@@ -259,6 +259,7 @@ main{max-width:1280px;margin:0 auto;padding:18px clamp(14px,3vw,28px) 40px;displ
 .ln .w{display:inline-block;position:relative;padding-top:1.05em;margin-right:.26em;color:var(--mute)}
 .ln.c .w{color:color-mix(in srgb,var(--ink) 42%,transparent)}
 .ln .w i{position:absolute;top:0;left:0;font:700 max(13px,.42em) Inter,sans-serif;font-style:normal;color:var(--acc);white-space:nowrap}
+body:not(.accT) .ln .w{padding-top:0}body:not(.accT) .ln .w i{display:none}
 .ln.c .w.on{color:var(--ink)}
 .ln.c .w.cw .t{background:linear-gradient(90deg,var(--ink) calc(var(--f,0%) - 6%),color-mix(in srgb,var(--ink) 42%,transparent) calc(var(--f,0%) + 6%));-webkit-background-clip:text;background-clip:text;color:transparent}
 .ln.gap{font-size:clamp(20px,3vw,30px);opacity:.6}
@@ -1751,11 +1752,11 @@ setInterval(async () => {
 let liveKey = '', liveT = 0;
 setInterval(() => {
   if (!srv || !song || !song.sid) return;
-  const pos = curPos() / sr, k = [song.sid, st.playing, st.tempo, st.semi, st.capo, st.not, Math.round(pos * 2)].join('|');
+  const pos = curPos() / sr, k = [song.sid, st.playing, st.tempo, st.semi, st.capo, st.not, accTesto, Math.round(pos * 2)].join('|');
   if (k === liveKey && Date.now() - liveT < 1000) return;
   liveKey = k; liveT = Date.now();
   const ids = qIdx >= 0 ? queue() : [], nx = ids[qIdx + 1] ? lib.find(x => x.id === ids[qIdx + 1]) : null;
-  fetch('api/live', { method: 'POST', body: JSON.stringify({ sid: song.sid, pos, playing: st.playing, tempo: st.tempo, semi: st.semi, capo: st.capo, not: st.not,
+  fetch('api/live', { method: 'POST', body: JSON.stringify({ sid: song.sid, pos, playing: st.playing, tempo: st.tempo, semi: st.semi, capo: st.capo, not: st.not, acc: accTesto,
     title: song.name || '', artist: song.artist || '', next: nx ? nx.title : '' }) }).catch(() => {});
 }, 250);
 const fmtT = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
@@ -2379,7 +2380,7 @@ function barTick(t) {
     $('#bSub').textContent = [song.artist, pl && qIdx >= 0 ? pl.nome + ' · ' + (qIdx + 1) + ' di ' + pl.brani.length : ''].filter(Boolean).join(' · ');
   }
   $('#bIcPlay').hidden = st.playing; $('#bIcPause').hidden = !st.playing;
-  $('#bLoop').classList.toggle('on', st.loop.on); $('#bClick').classList.toggle('on', st.click);
+  $('#bLoop').classList.toggle('on', st.loop.on);
 }
 let seekDrag = false;
 $('#bSeek').addEventListener('pointerdown', () => seekDrag = true);
@@ -2434,7 +2435,7 @@ $('#bScr').onclick = () => {
   if (!scr2) { status('Il browser ha bloccato la finestra: consenti i popup per questa pagina.'); return; }
   const css = [...document.querySelectorAll('style')].map(x => x.outerHTML).join('');
   scr2.document.open();
-  scr2.document.write(`<!doctype html><html lang="it"><head><meta charset="utf-8"><title>PesLab · Schermo</title>${css}<style>body{margin:0;padding:3vh 4vw;background:var(--bg);overflow:hidden}#s2t{font:600 2.2vh Inter;color:var(--mute);margin-bottom:1vh}.ln.c{font-size:clamp(34px,5.6vw,90px)}.ln{font-size:clamp(22px,3.2vw,46px)}.kd2{position:fixed;left:0;right:0;bottom:2vh;background:none}</style></head><body class="fs"><div id="s2t"></div><div class="kar2" id="s2k"></div><div class="kd2" id="s2d"></div><p style="position:fixed;right:2vw;bottom:1vh;font:12px Inter;color:var(--mute)">Trascina questa finestra sull'altro schermo e premi F11 / Ctrl+Cmd+F per il tutto schermo</p></body></html>`);
+  scr2.document.write(`<!doctype html><html lang="it"><head><meta charset="utf-8"><title>PesLab · Schermo</title>${css}<style>body{margin:0;padding:3vh 4vw;background:var(--bg);overflow:hidden}#s2t{font:600 2.2vh Inter;color:var(--mute);margin-bottom:1vh}.ln.c{font-size:clamp(34px,5.6vw,90px)}.ln{font-size:clamp(22px,3.2vw,46px)}.kd2{position:fixed;left:0;right:0;bottom:2vh;background:none}</style></head><body class="fs${accTesto ? ' accT' : ''}"><div id="s2t"></div><div class="kar2" id="s2k"></div><div class="kd2" id="s2d"></div><p style="position:fixed;right:2vw;bottom:1vh;font:12px Inter;color:var(--mute)">Trascina questa finestra sull'altro schermo e premi F11 / Ctrl+Cmd+F per il tutto schermo</p></body></html>`);
   scr2.document.close(); scr2Key = '';
   // i tasti funzionano anche quando è attiva la finestra di proiezione
   scr2.document.addEventListener('keydown', e => {
@@ -2453,7 +2454,14 @@ setInterval(() => {
   D.getElementById('s2k').innerHTML = a; D.getElementById('s2d').innerHTML = b; D.getElementById('s2t').textContent = t;
 }, 80);
 $('#bLoop').onclick = () => $('#loopBtn').click();
-$('#bClick').onclick = () => $('#clickBtn').click();
+// accordi sopra le parole: spenti di norma, l'icona in basso li accende (anche in proiezione e sull'iPhone)
+let accTesto = false; try { accTesto = localStorage.getItem('peslab:accTesto') === '1'; } catch (e) {}
+function setAccTesto(on) {
+  accTesto = on; document.body.classList.toggle('accT', on); $('#bNote').classList.toggle('on', on); $('#bNote').setAttribute('aria-pressed', on);
+  if (scr2 && !scr2.closed) scr2.document.body.classList.toggle('accT', on);
+}
+$('#bNote').onclick = () => { setAccTesto(!accTesto); try { localStorage.setItem('peslab:accTesto', accTesto ? '1' : '0'); } catch (e) {} };
+setAccTesto(accTesto);
 $('#bTm').onclick = () => setTempo(st.tempo * 100 - 5);
 $('#bTp').onclick = () => setTempo(st.tempo * 100 + 5);
 $('#bKm').onclick = () => setSemi(st.semi - 1);

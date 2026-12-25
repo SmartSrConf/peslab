@@ -20,6 +20,7 @@ header img{width:34px;height:34px;border-radius:8px}header b{font-size:17px;line
 .ln{font-weight:700;font-size:clamp(20px,5.2vw,40px);line-height:1.25;color:var(--mute);opacity:.55;transition:opacity .2s}
 .ln.c{font-size:clamp(28px,8vw,64px);opacity:1;color:var(--ink)}.ln.p{opacity:.3;font-size:clamp(18px,4.4vw,32px)}
 .w{display:inline-block;position:relative;margin-right:.28em;padding-top:1.05em}.w i{position:absolute;top:0;left:0;font-style:normal;font-size:.52em;color:var(--acc);font-weight:800;white-space:nowrap}
+body:not(.accT) .w{padding-top:0}body:not(.accT) .w i{display:none}
 .ln.c .w.on{color:var(--acc)}.ln.c .w.done{color:var(--ink)}.ln.c .w{color:#7d716a}
 #ch{border-top:1px solid var(--line);padding-top:12px}
 #kd{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;gap:8px;align-items:end;max-width:720px;margin:0 auto}
@@ -47,7 +48,7 @@ const cname = c => c ? NM[L.not || 'en'][(((c.r + (L.semi || 0)) % 12) + 12) % 1
 async function poll() {
   try {
     const r = await fetch('api/live', { cache: 'no-store' }); const j = await r.json();
-    L = j; got = performance.now(); base = (j.pos || 0) + (j.playing && j.ts ? Math.max(0, j.ora - j.ts) * (j.tempo || 1) : 0); $('#dot').classList.toggle('on', !!j.sid && j.ora - j.ts < 8);
+    L = j; document.body.classList.toggle('accT', !!j.acc); got = performance.now(); base = (j.pos || 0) + (j.playing && j.ts ? Math.max(0, j.ora - j.ts) * (j.tempo || 1) : 0); $('#dot').classList.toggle('on', !!j.sid && j.ora - j.ts < 8);
     if (j.sid && j.sid !== sid) { sid = j.sid; song = null; lineKey = ''; const d = await (await fetch('api/brano/' + encodeURIComponent(sid), { cache: 'no-store' })).json(); if (sid === j.sid) { song = d; build(); } }
   } catch (e) { $('#dot').classList.remove('on'); }
   setTimeout(poll, 300);
