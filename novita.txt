@@ -1,3 +1,6 @@
+Versione 2026.12.25.8
+- Schermo iPhone: il logo è dentro la pagina e c'è sempre
+
 Versione 2026.12.25.7
 - Testo senza accordi sopra le parole; l'icona della chitarra in basso (al posto di Click) li accende e li spegne, anche in proiezione e sull'iPhone
 

@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.25.7"
+VERSION = "2026.12.25.8"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -970,6 +970,9 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, f.read(), MIME[".html"])
             if p == ["icona.png"]:
                 with open(os.path.join(HERE, "web", "icona.png"), "rb") as f:
+                    return self.send(200, f.read(), "image/png")
+            if p in (["apple-touch-icon.png"], ["apple-touch-icon-precomposed.png"], ["schermo", "icona.png"]):
+                with open(os.path.join(HERE, "web", "icona-iphone.png"), "rb") as f:
                     return self.send(200, f.read(), "image/png")
             if p == ["api", "live"]:
                 return self.send(200, dict(LIVE, ora=time.time()))
