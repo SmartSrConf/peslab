@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.25.4"
+VERSION = "2026.12.25.5"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))

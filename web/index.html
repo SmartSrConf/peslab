@@ -263,7 +263,7 @@ main{max-width:1280px;margin:0 auto;padding:18px clamp(14px,3vw,28px) 40px;displ
 .ln.c .w.cw .t{background:linear-gradient(90deg,var(--ink) calc(var(--f,0%) - 6%),color-mix(in srgb,var(--ink) 42%,transparent) calc(var(--f,0%) + 6%));-webkit-background-clip:text;background-clip:text;color:transparent}
 .ln.gap{font-size:clamp(20px,3vw,30px);opacity:.6}
 .kd2{display:flex;gap:28px;align-items:end;flex-wrap:wrap;justify-content:center;padding:10px 0 30px;position:sticky;bottom:var(--barh,124px);z-index:2;background:linear-gradient(transparent,var(--bg) 22%)}
-.kd2 .nx span{font-size:15px}
+.kd2 .cur span{font-size:26px;line-height:1.1}.kd2 .nx span{font-size:18px;line-height:1.1}
 .kd2 div{display:grid;justify-items:center;gap:3px;font:700 16px Sora,Inter,sans-serif;transition:opacity .2s}.kd2 .nx{opacity:.55;font-size:15px}.kd2 .nx2{opacity:.4}.kd2 .nx3{opacity:.3}.kd2 .nx4{opacity:.22}
 .kd2 .dots{display:flex;gap:5px;height:12px;align-items:center}.kd2 .dots em{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--mute);opacity:.6}
 .kd2 .cur .dots em.on{background:var(--acc);border-color:var(--acc);opacity:1}.kd2 .cur .dots em.last{border-color:var(--acc)}
@@ -1314,10 +1314,10 @@ function karTick(t) {
   const seq = [];
   if (ci >= 0) { for (let j = ci; j < ch.length && seq.length < 5; j++) if (ch[j].c) seq.push(ch[j]); }
   const nb = k => { let n = 0; for (const b of an.beats) { if (b >= k.t1 - 0.05) break; if (b >= k.t0 - 0.05) n++; } return Math.max(1, Math.min(8, n)); };
-  const ck = seq.map(k => k.t0.toFixed(2) + k.c.r + ':' + k.c.q).join(',') + st.semi + st.capo + st.not + $('#diagMode').value;
+  const ck = seq.map(k => k.t0.toFixed(2) + k.c.r + ':' + k.c.q).join(',') + st.semi + st.capo + st.not;
   if (ck !== song.kdKey) {
     song.kdKey = ck;
-    $('#kd').innerHTML = seq.map((k, j) => `<div class="${j ? 'nx nx' + j : 'cur'}">${diagram(k.c, j ? 62 : 88)}<b class="dots">${'<em></em>'.repeat(nb(k))}</b><span>${chordName(k.c)}</span></div>`).join('');
+    $('#kd').innerHTML = seq.map((k, j) => `<div class="${j ? 'nx nx' + j : 'cur'}"><b class="dots">${'<em></em>'.repeat(nb(k))}</b><span>${chordName(k.c)}</span></div>`).join('');
   }
   if (cc && cc.c && seq.length) {
     const ds = $('#kd').firstElementChild?.querySelectorAll('.dots em') || [];

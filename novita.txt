@@ -1,3 +1,6 @@
+Versione 2026.12.25.5
+- Accordi in basso: tolto il manico, restano i pallini e il nome dell'accordo
+
 Versione 2026.12.25.4
 - Elenco: Titolo e Artista non si sovrappongono più sugli schermi piccoli
 - Scalette: finché iCloud non le ha portate sul computer compare l'avviso e non si possono sovrascrivere
