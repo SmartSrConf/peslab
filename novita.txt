@@ -1,3 +1,6 @@
+Versione 2026.12.25.1
+- Mac: corretto un errore che faceva scaricare da iCloud l'audio di tutto l'archivio invece della sola scaletta Pes Band
+
 Versione 2026.12.24.2
 - Tasti rapidi: 0 riparte dall'inizio, V voce, P proiezione, S schermo intero
 

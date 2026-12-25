@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.24.2"
+VERSION = "2026.12.25.1"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -148,7 +148,7 @@ def ask_download(path):
 
 def read_json(path, default=None):
     if dataless(path):     # leggerlo bloccherebbe PesLab finché iCloud non lo scarica
-        ask_download(os.path.dirname(path))
+        ask_download(path)     # solo questo file: mai la cartella, che contiene anche l'audio
         return default
     try:
         with open(path, encoding="utf-8") as f:
@@ -207,7 +207,7 @@ def get_info(sid):
 def set_info(sid, **kw):
     ip = info_path(sid)
     if dataless(ip):
-        ask_download(os.path.dirname(ip))
+        ask_download(ip)
         raise RuntimeError("scheda non ancora scaricata da iCloud")
     with LOCK:
         inf = get_info(sid)
