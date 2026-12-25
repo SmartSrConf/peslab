@@ -1,3 +1,7 @@
+Versione 2026.12.25.2
+- Mac: l'icona PesLab viene messa anche in Applicazioni
+- Mac: se il programma è ancora su iCloud la pagina avvisa invece di restare bianca
+
 Versione 2026.12.25.1
 - Mac: corretto un errore che faceva scaricare da iCloud l'audio di tutto l'archivio invece della sola scaletta Pes Band
 

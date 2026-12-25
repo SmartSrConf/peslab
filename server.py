@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.25.1"
+VERSION = "2026.12.25.2"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -936,7 +936,12 @@ class H(BaseHTTPRequestHandler):
         p = self.parts()
         try:
             if not p or p == ["index.html"]:
-                with open(os.path.join(HERE, "web", "index.html"), "rb") as f:
+                ix = os.path.join(HERE, "web", "index.html")
+                if dataless(ix):      # programma tenuto in iCloud e non ancora scaricato: non restare appesi
+                    ask_download(ix)
+                    return self.send(200, ('<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="5"><title>PesLab</title>'
+                        '<p style="font:18px sans-serif;margin:3em">Il programma sta arrivando da iCloud, la pagina si apre da sola…</p>').encode("utf-8"), MIME[".html"])
+                with open(ix, "rb") as f:
                     return self.send(200, f.read(), MIME[".html"])
             if p in (["schermo"], ["schermo.html"]):
                 with open(os.path.join(HERE, "web", "schermo.html"), "rb") as f:
@@ -1289,24 +1294,32 @@ def make_shortcut():
             cmd = os.path.join(here, "Avvia PesLab.command")
             if not os.path.exists(cmd):
                 return
-            app = os.path.expanduser("~/Desktop/PesLab.app")
-            os.makedirs(os.path.join(app, "Contents", "MacOS"), exist_ok=True)
-            os.makedirs(os.path.join(app, "Contents", "Resources"), exist_ok=True)
-            shutil.copy(os.path.join(here, "web", "peslab.icns"), os.path.join(app, "Contents", "Resources", "peslab.icns"))
-            ex = os.path.join(app, "Contents", "MacOS", "PesLab")
-            with open(ex, "w") as f:
-                f.write('#!/bin/sh\nchmod +x "%s" 2>/dev/null\nopen -a Terminal "%s"\n' % (cmd, cmd))
-            os.chmod(ex, 0o755)
-            with open(os.path.join(app, "Contents", "Info.plist"), "w") as f:
-                f.write('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
-                        '<plist version="1.0"><dict><key>CFBundleName</key><string>PesLab</string><key>CFBundleExecutable</key><string>PesLab</string>'
-                        '<key>CFBundleIconFile</key><string>peslab</string><key>CFBundleIdentifier</key><string>band.triopes.peslab</string>'
-                        '<key>CFBundlePackageType</key><string>APPL</string></dict></plist>\n')
-            subprocess.run(["touch", app])
+            done = 0
+            for base in ("/Applications", os.path.expanduser("~/Desktop")):   # la Scrivania può sparire cambiando account iCloud
+                try:
+                    app = os.path.join(base, "PesLab.app")
+                    os.makedirs(os.path.join(app, "Contents", "MacOS"), exist_ok=True)
+                    os.makedirs(os.path.join(app, "Contents", "Resources"), exist_ok=True)
+                    shutil.copy(os.path.join(here, "web", "peslab.icns"), os.path.join(app, "Contents", "Resources", "peslab.icns"))
+                    ex = os.path.join(app, "Contents", "MacOS", "PesLab")
+                    with open(ex, "w") as f:
+                        f.write('#!/bin/sh\nchmod +x "%s" 2>/dev/null\nopen -a Terminal "%s"\n' % (cmd, cmd))
+                    os.chmod(ex, 0o755)
+                    with open(os.path.join(app, "Contents", "Info.plist"), "w") as f:
+                        f.write('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+                                '<plist version="1.0"><dict><key>CFBundleName</key><string>PesLab</string><key>CFBundleExecutable</key><string>PesLab</string>'
+                                '<key>CFBundleIconFile</key><string>peslab</string><key>CFBundleIdentifier</key><string>band.triopes.peslab</string>'
+                                '<key>CFBundlePackageType</key><string>APPL</string></dict></plist>\n')
+                    subprocess.run(["touch", app])
+                    done += 1
+                except OSError as e:
+                    log("Icona non creata in", base, e)
+            if not done:
+                return
         else:
             return
         open(flag, "w").close()
-        log("Icona PesLab creata sulla Scrivania.")
+        log("Icona PesLab creata.")
     except Exception as e:
         log("Icona sulla Scrivania non creata:", e)
 
