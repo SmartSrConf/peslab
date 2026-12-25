@@ -21,20 +21,27 @@ header img{width:34px;height:34px;border-radius:8px}header b{font-size:17px;line
 .ln.c{font-size:clamp(28px,8vw,64px);opacity:1;color:var(--ink)}.ln.p{opacity:.3;font-size:clamp(18px,4.4vw,32px)}
 .w{display:inline-block;position:relative;margin-right:.28em;padding-top:1.05em}.w i{position:absolute;top:0;left:0;font-style:normal;font-size:.52em;color:var(--acc);font-weight:800;white-space:nowrap}
 .ln.c .w.on{color:var(--acc)}.ln.c .w.done{color:var(--ink)}.ln.c .w{color:#7d716a}
-#ch{display:flex;align-items:baseline;gap:18px;border-top:1px solid var(--line);padding-top:12px}
-#cur{font-size:clamp(30px,9vw,64px);font-weight:900;color:var(--acc);line-height:1}#nxt{font-size:clamp(16px,4.5vw,30px);font-weight:700;color:var(--mute)}
-#next{margin-left:auto;text-align:right;color:var(--mute);font-size:13px;max-width:45%}#next b{display:block;color:var(--ink);font-size:15px}
+#ch{border-top:1px solid var(--line);padding-top:12px}
+#kd{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;gap:8px;align-items:end;max-width:720px;margin:0 auto}
+#kd div{display:grid;justify-items:center;gap:6px;opacity:.6}#kd div:nth-child(3){opacity:.45}#kd div:nth-child(4){opacity:.35}#kd .cur{opacity:1}
+#kd span{font-weight:800;line-height:1;font-size:clamp(21px,6vw,34px);white-space:nowrap}#kd .cur span{font-size:clamp(34px,10vw,58px)}
+.dots{display:flex;flex-wrap:wrap;justify-content:center;align-content:end;gap:5px;max-width:47px}.dots em{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--mute)}
+#kd .cur .dots{gap:6px;max-width:66px}#kd .cur .dots em{width:12px;height:12px}
+.cur .dots em:last-child{border-color:var(--acc)}.cur .dots em.on{background:var(--acc);border-color:var(--acc)}
+.cur.soon .dots em:last-child{background:var(--acc);box-shadow:0 0 0 4px rgba(255,90,54,.35)}
+#next{text-align:center;color:var(--mute);font-size:13px;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#next:empty{display:none}#next b{color:var(--ink)}
+@media(orientation:landscape) and (max-height:500px){#lyr .p,#lyr .ln:nth-child(n+4){display:none}header{padding-bottom:6px}#lyr{gap:6px;padding:4px 0}.ln.c{font-size:34px}.ln{font-size:22px}#kd .cur span{font-size:32px}#kd span{font-size:22px}#next{display:none}#ch{padding-top:8px}}
 #wait{color:var(--mute);text-align:center;font-size:18px}
 </style>
 </head>
 <body>
 <header><img src="icona.png" alt=""><div><b id="tt">PesLab</b><small id="ar">In attesa del computer…</small></div><span id="dot" title="Collegato"></span></header>
 <div id="lyr"><div id="wait">Apri un brano su PesLab, sul computer: il testo e gli accordi compaiono qui.</div></div>
-<div id="ch"><span id="cur"></span><span id="nxt"></span><div id="next"></div></div>
+<div id="ch"><div id="kd"></div><div id="next"></div></div>
 <script>
 const $ = s => document.querySelector(s);
 const NM = { it: ['Do','Do#','Re','Mi♭','Mi','Fa','Fa#','Sol','La♭','La','Si♭','Si'], en: ['C','C#','D','E♭','E','F','F#','G','A♭','A','B♭','B'] };
-let L = {}, got = 0, base = 0, shown = 0, song = null, sid = null, lines = [], lineKey = '';
+let L = {}, got = 0, base = 0, shown = 0, song = null, sid = null, lines = [], lineKey = '', kdKey = '';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const cname = c => c ? NM[L.not || 'en'][(((c.r + (L.semi || 0)) % 12) + 12) % 12] + (c.q ? 'm' : '') : '';
 async function poll() {
@@ -80,9 +87,21 @@ function tick() {
   }
   document.querySelectorAll('.ln.c .w').forEach(w => { const a = +w.dataset.a, b = +w.dataset.b; w.classList.toggle('on', a <= t && t < b); w.classList.toggle('done', t >= b); });
   const ch = song.analisi && song.analisi.chords || []; let i = -1; for (let j = 0; j < ch.length; j++) if (ch[j].t0 <= t) i = j;
-  const c = i >= 0 ? ch[i] : null, n = i >= 0 ? ch.slice(i + 1).find(x => x.c) : null;
-  $('#cur').textContent = c && c.c ? cname(c.c) : ''; $('#nxt').textContent = n ? 'poi ' + cname(n.c) : '';
-  $('#next').innerHTML = L.next ? 'Prossimo<b>' + esc(L.next) + '</b>' : '';
+  // accordo del momento + i prossimi 3: pallini = battiti fino al cambio, sotto il nome
+  const beats = song.analisi && song.analisi.beats || [], seq = [];
+  for (let j = Math.max(i, 0); j < ch.length && seq.length < 4; j++) if (ch[j].c) seq.push(ch[j]);
+  const inK = (b, k) => b >= k.t0 - .05 && b < k.t1 - .05;
+  const kk = sid + '|' + L.semi + L.not + '|' + seq.map(k => k.t0).join(',');
+  if (kk !== kdKey) {
+    kdKey = kk;
+    $('#kd').innerHTML = seq.map((k, j) => `<div class="${j ? '' : 'cur'}"><b class="dots">${'<em></em>'.repeat(Math.max(1, Math.min(8, beats.filter(b => inK(b, k)).length)))}</b><span>${esc(cname(k.c))}</span></div>`).join('');
+  }
+  if (seq.length) {
+    const k = seq[0], el = $('#kd').firstElementChild, done = beats.filter(b => inK(b, k) && b <= t).length;
+    el.querySelectorAll('em').forEach((d, j) => d.classList.toggle('on', j < done));
+    el.classList.toggle('soon', t >= k.t0 && k.t1 - t < 1.2);
+  }
+  $('#next').innerHTML = L.next ? 'Prossimo brano: <b>' + esc(L.next) + '</b>' : '';
 }
 poll(); requestAnimationFrame(tick);
 // lo schermo resta acceso (dove il browser lo permette)
