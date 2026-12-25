@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.25.2"
+VERSION = "2026.12.25.3"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -1137,9 +1137,41 @@ def hosts_dir():
     return d
 
 
+def self_check(port, wait=8, limit=10):
+    """Mac: se la pagina non risponde, scrive dove si è bloccato PesLab (qui e nell'archivio, .computer/diagnosi-….txt)."""
+    import faulthandler
+    out = os.path.join(HERE, "diagnosi.txt")
+    dst = os.path.join(LIB, ".computer", "diagnosi-%s.txt" % slug(socket.gethostname()))
+    time.sleep(wait)
+    f = open(out, "w", encoding="utf-8")
+    f.write("PesLab %s  %s\n" % (VERSION, time.strftime("%d/%m %H:%M:%S"))); f.flush()
+    # processo esterno: funziona anche se PesLab è completamente fermo
+    sh = ('sleep %d; F="$1"; D="$2"; [ -e "$F.ok" ] && { rm -f "$F.ok"; exit 0; }; '
+          '{ echo; echo "== porta"; lsof -nP -iTCP:$3; echo "== curl"; curl -m 5 -s -o /dev/null -w "%%{http_code} %%{time_total}\\n" http://127.0.0.1:$3/; '
+          'echo "== processi"; ps axo pid,user,state,etime,command | grep -iE "peslab|server.py|brctl|bird" | grep -v grep | cut -c1-150 | head -40; '
+          'echo "== brctl attivi: $(pgrep brctl | wc -l)"; sw_vers 2>/dev/null; } >> "$F" 2>&1; '
+          'cp "$F" "$D"; echo "PesLab non risponde: diagnosi salvata, puoi scrivere a Claude \\"fatto\\"."') % (limit + 5)
+    try: os.remove(out + ".ok")
+    except OSError: pass
+    subprocess.Popen(["/bin/sh", "-c", sh, "sh", out, dst, str(port)])
+    faulthandler.dump_traceback_later(limit, file=f)
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/" % port, timeout=limit + 2) as q:
+            q.read()
+        faulthandler.cancel_dump_traceback_later()
+        open(out + ".ok", "w").close()
+        log("Controllo: la pagina risponde.")
+    except Exception as e:
+        log("Controllo: la pagina non risponde:", e)
+
+
 def heartbeat():
     me = socket.gethostname()
     try:
+        for n in os.listdir(hosts_dir()):     # copie di conflitto del proprio segnale: inutili
+            if re.fullmatch(re.escape(slug(me)) + r" \d+\.json", n):
+                try: os.remove(os.path.join(hosts_dir(), n))
+                except OSError: pass
         write_json(os.path.join(hosts_dir(), slug(me) + ".json"), {"host": me, "t": time.time(), "versione": VERSION, "in_coda": len(JOBS), "internet": bool((CFG.get("separazione_cloud") or "").strip()), "errore_internet": CLOUD_ERR})
     except Exception as e:
         log("Heartbeat:", e)
@@ -1408,6 +1440,8 @@ def main():
     for i in lan_ips():
         log("Da telefoni/tablet sulla stessa Wi-Fi:  http://%s:%d" % (i, port))
     log("Per chiudere PesLab chiudi questa finestra.")
+    if sys.platform == "darwin":
+        threading.Thread(target=self_check, args=(port,), daemon=True).start()
     if not a.no_browser:
         threading.Timer(1.0, lambda: webbrowser.open("http://localhost:%d" % port)).start()
     try:
