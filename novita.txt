@@ -1,3 +1,7 @@
+Versione 2026.12.25.4
+- Elenco: Titolo e Artista non si sovrappongono più sugli schermi piccoli
+- Scalette: finché iCloud non le ha portate sul computer compare l'avviso e non si possono sovrascrivere
+
 Versione 2026.12.25.3
 - Mac: se la pagina non risponde, PesLab scrive da solo la diagnosi
 

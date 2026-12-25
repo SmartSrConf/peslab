@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.25.3"
+VERSION = "2026.12.25.4"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -161,6 +161,28 @@ def write_json(path, data):
     # scrittura diretta: iCloud per Windows tratta i "rinomina" come conflitti e crea copie "info 2.json"
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
+
+
+def setlists_waiting():
+    """True se le scalette esistono ma iCloud non le ha ancora portate qui: non vanno né mostrate vuote né riscritte."""
+    sp = os.path.join(LIB, "scalette.json")
+    if dataless(sp) or os.path.exists(os.path.join(LIB, ".scalette.json.icloud")):
+        return True
+    if os.path.exists(sp):
+        try:
+            with open(sp, encoding="utf-8") as f:
+                return not isinstance(json.load(f), dict)
+        except Exception:
+            return True      # file arrivato a metà
+    try:
+        names = [n for n in os.listdir(LIB) if not n.startswith(".")]
+    except OSError:
+        return True
+    for n in names:          # manca del tutto: normale in un archivio nuovo, non se i brani stanno ancora arrivando
+        d = os.path.join(LIB, n)
+        if dataless(d) or dataless(os.path.join(d, "info.json")) or os.path.exists(os.path.join(d, ".info.json.icloud")):
+            return True
+    return False
 
 
 def repair_conflicts(d):
@@ -957,8 +979,8 @@ class H(BaseHTTPRequestHandler):
             if p == ["api", "scalette"]:
                 repair_conflicts(LIB)
                 sp = os.path.join(LIB, "scalette.json")
-                if dataless(sp):
-                    ask_download(sp)
+                if setlists_waiting():
+                    if dataless(sp): ask_download(sp)
                     return self.send(200, {"scalette": [], "in_attesa": True})
                 return self.send(200, read_json(sp, {"scalette": []}))
             if p == ["api", "brani"]:
@@ -1093,7 +1115,7 @@ class H(BaseHTTPRequestHandler):
             if p == ["api", "scalette"]:
                 data = json.loads(self.body())
                 if not isinstance(data.get("scalette"), list): return self.send(400, {"errore": "formato non valido"})
-                if dataless(os.path.join(LIB, "scalette.json")):
+                if setlists_waiting():
                     return self.send(409, {"errore": "Le scalette stanno ancora arrivando da iCloud: riprova tra poco."})
                 write_json(os.path.join(LIB, "scalette.json"), data)
                 return self.send(200, {"ok": True})
