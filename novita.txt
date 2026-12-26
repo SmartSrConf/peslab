@@ -1,3 +1,6 @@
+Versione 2026.12.26.3
+- 📱 Per iPhone: prepara i brani di una scaletta (o quelli selezionati) per il lettore PesLab sull'iPhone
+
 Versione 2026.12.26.2
 - Aggiornamenti: funzionano anche se Windows ha un certificato scaduto
 

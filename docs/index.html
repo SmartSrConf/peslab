@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PesLab">
+<meta name="theme-color" content="#13100e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="icona-180.png">
+<link rel="icon" href="icona-180.png">
+<title>PesLab</title>
+<style>
+:root{--bg:#13100e;--pan:#1f1a17;--ink:#f6efe9;--mute:#a3968d;--acc:#ff5a36;--line:#2c2522}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:Inter,-apple-system,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+button{font:600 16px inherit;font-family:inherit;color:var(--ink);background:var(--pan);border:1px solid var(--line);border-radius:12px;min-height:46px;padding:0 14px;touch-action:manipulation}
+button:active{opacity:.7}button.on{background:var(--acc);border-color:var(--acc);color:#190a05}
+.pg{height:100%;display:flex;flex-direction:column;padding:max(14px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+header{display:flex;align-items:center;gap:12px;padding-bottom:12px}header img{width:48px;height:48px;border-radius:10px}header h1{font-size:24px;margin:0}
+header .t{min-width:0;flex:1}header b,header small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}header small{color:var(--mute);font-size:14px}
+#home{overflow:auto}
+#open{display:block;width:100%;background:var(--acc);border:0;color:#190a05;font-size:18px;font-weight:800;min-height:56px;border-radius:14px;margin:8px 0}
+.hint{color:var(--mute);font-size:15px;line-height:1.45;margin:6px 0 18px}
+h2{font-size:14px;color:var(--mute);font-weight:600;margin:18px 0 6px}
+.row{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}
+.row button{border:0;background:none}.row .go{flex:1;min-width:0;text-align:left;padding:10px 0;min-height:58px}.row b,.row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row small{color:var(--mute);font-weight:500;font-size:14px;margin-top:2px}
+#msg{position:fixed;left:18px;right:18px;top:calc(76px + env(safe-area-inset-top));z-index:5;background:var(--ink);color:#1a1411;border-radius:12px;padding:13px 16px;font-weight:600;font-size:15px;text-align:center}
+#lyr{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:1.8vh;overflow:hidden;border-top:1px solid var(--line);padding:10px 0}
+.ln{font-weight:700;font-size:21px;line-height:1.25;color:var(--mute);opacity:.6}.ln.p{opacity:.3;font-size:18px}.ln.c{font-size:32px;opacity:1}
+.w{display:inline-block;position:relative;margin-right:.27em}.w i{display:none;position:absolute;top:0;left:0;font-style:normal;font-size:max(13px,.46em);color:var(--acc);font-weight:800;white-space:nowrap}
+.accT .w{padding-top:1.05em}.accT .w i{display:block}
+.ln.c .w{color:#7d716a}.ln.c .w.done{color:var(--ink)}
+.ln.c .w.on .x{background:linear-gradient(90deg,var(--ink) calc(var(--f,0%) - 6%),#7d716a calc(var(--f,0%) + 6%));-webkit-background-clip:text;background-clip:text;color:transparent}
+#kd{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;gap:8px;align-items:end;width:100%;max-width:620px;margin:0 auto;padding:10px 0;min-height:86px;border-top:1px solid var(--line)}#kd:empty{display:none}
+#kd div{display:grid;justify-items:center;gap:6px;opacity:.6}#kd div:nth-child(3){opacity:.45}#kd div:nth-child(4){opacity:.35}#kd .cur{opacity:1}
+#kd span{font-weight:800;line-height:1;font-size:22px;white-space:nowrap}#kd .cur span{font-size:36px}
+.dots{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;max-width:47px}.dots em{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--mute)}
+#kd .cur .dots{gap:6px;max-width:66px}#kd .cur .dots em{width:12px;height:12px}.cur .dots em:last-child{border-color:var(--acc)}.cur .dots em.on{background:var(--acc);border-color:var(--acc)}
+.cur.soon .dots em:last-child{background:var(--acc);box-shadow:0 0 0 4px rgba(255,90,54,.35)}
+.sk{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+#seek{flex:1;min-width:0;height:34px;accent-color:var(--acc);margin:0}
+.ct{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;margin:4px 0 10px}
+#play{justify-self:center;width:68px;height:68px;border-radius:50%;background:var(--ink);color:#1a1411;border:0;padding:0;display:grid;place-items:center}
+.ct button:not(#play){min-width:62px}
+.op{display:grid;grid-template-columns:1fr 1fr;gap:10px}.st{display:flex;align-items:center;justify-content:space-between;background:var(--pan);border:1px solid var(--line);border-radius:12px;min-width:0}.st button{border:0;background:none;min-width:46px;padding:0;font-size:21px}.st span{font-weight:700;font-size:16px;text-align:center;line-height:1.15;min-width:0}.st small{display:block;font-weight:500;font-size:12px;color:var(--mute)}
+#wait{color:var(--mute);text-align:center;font-size:17px}
+@media(orientation:landscape) and (max-height:500px){#pl header{padding-bottom:4px}#lyr{gap:4px;padding:2px 0}#lyr .p,#lyr .ln:nth-child(n+4){display:none}.ln.c{font-size:28px}#kd{min-height:0;padding:4px 0}#kd .cur span{font-size:26px}.ct{grid-column:1;margin:0}#play{width:48px;height:48px}.op{grid-template-columns:repeat(4,1fr)}.op>*{min-height:42px}.low{display:grid;grid-template-columns:230px 1fr;gap:12px;align-items:center}.sk{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<main id="home" class="pg">
+  <header><img src="icona-180.png" alt="Trio Pes Band"><h1>PesLab</h1></header>
+  <button id="open">Apri brano da iCloud</button>
+  <input id="file" type="file" multiple hidden>
+  <p class="hint">Scegli <b>iCloud Drive → PesLab → Per iPhone</b> e tocca uno o più brani. Non restano salvati sul telefono, a meno che tu non lo chieda.</p>
+  <section id="sNow" hidden><h2>Aperti adesso</h2><div id="now"></div></section>
+  <section id="sKeep" hidden><h2 id="kT"></h2><div id="keep"></div></section>
+</main>
+<main id="pl" class="pg" hidden>
+  <header><button id="back" aria-label="Torna all'elenco">‹</button><div class="t"><b id="tt"></b><small id="ar"></small></div><button id="bKeep">Tieni</button></header>
+  <div id="lyr"></div>
+  <div id="kd"></div>
+  <div class="low">
+  <div class="sk"><span id="t0">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Posizione nel brano"><span id="t1">0:00</span></div>
+  <div class="ct"><button id="rew" aria-label="Dall'inizio">⏮︎</button><button id="play" aria-label="Play"><svg width="26" height="26" viewBox="0 0 22 22"><path id="ic" d="M6 3l13 8-13 8z" fill="currentColor"/></svg></button><button id="bk" aria-label="Indietro 10 secondi">−10 s</button></div>
+  <div class="op">
+    <button id="bV" class="on" aria-pressed="true">🎤 Voce</button><button id="bA" aria-pressed="false">🎸 Sul testo</button>
+    <div class="st"><button id="kM" aria-label="Mezzo tono giù">♭</button><span id="kN"></span><button id="kP" aria-label="Mezzo tono su">♯</button></div>
+    <div class="st"><button id="sM" aria-label="Più lento">−</button><span id="sN"></span><button id="sP" aria-label="Più veloce">+</button></div>
+  </div></div>
+</main>
+<div id="msg" role="status" hidden></div>
+<script>
+const $ = s => document.querySelector(s), NM = ['C','C#','D','E♭','E','F','F#','G','A♭','A','B♭','B'];
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const mmss = t => { t = Math.max(0, t | 0); return (t / 60 | 0) + ':' + String(t % 60).padStart(2, '0'); }, mb = n => (n / 1e6).toFixed(1).replace('.', ',') + ' MB';
+let ctx, node, song = null, buf = null, lines = [], semi = 0, tempo = 1, voce = true, playing = false, pos = 0, at = 0, shown = 0, lineKey = '', kdKey = '', drag = false, now = [], tok = 0, lock = null, msgT;
+const say = (t, stay) => { clearTimeout(msgT); $('#msg').textContent = t || ''; $('#msg').hidden = !t; if (t && !stay) msgT = setTimeout(() => $('#msg').hidden = true, 5000); };
+const cname = c => c ? NM[(((c.r + semi) % 12) + 12) % 12] + (c.q ? 'm' : '') : '';
+
+// ---- brani tenuti sul telefono (solo se richiesto) ----
+const db = () => new Promise((ok, no) => { const r = indexedDB.open('peslab', 1); r.onupgradeneeded = () => r.result.createObjectStore('brani', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const tx = async (m, f) => { const d = await db(); return new Promise((ok, no) => { const t = d.transaction('brani', m), q = f(t.objectStore('brani')); t.oncomplete = () => { d.close(); ok(q && q.result); }; t.onerror = t.onabort = () => { d.close(); no(t.error); }; }); };
+let kept = [];
+async function drawHome() {
+  try { kept = []; await tx('readonly', s => { s.openCursor().onsuccess = e => { const c = e.target.result; if (c) { kept.push({ id: c.value.id, title: c.value.title, artist: c.value.artist, size: c.value.size }); c.continue(); } }; }); } catch (e) { kept = []; }
+  kept.sort((a, b) => a.title.localeCompare(b.title));
+  $('#sNow').hidden = !now.length; $('#now').innerHTML = now.map((f, i) => `<div class="row"><button class="go" data-n="${i}"><b>${esc(f.name.replace(/\.peslab$/i, ''))}</b><small>${mb(f.size)}</small></button></div>`).join('');
+  $('#sKeep').hidden = !kept.length; $('#kT').textContent = 'Sul telefono, anche senza Internet · ' + mb(kept.reduce((a, k) => a + k.size, 0));
+  $('#keep').innerHTML = kept.map((k, i) => `<div class="row"><button class="go" data-k="${i}"><b>${esc(k.title)}</b><small>${esc(k.artist || '')}${k.artist ? ' · ' : ''}${mb(k.size)}</small></button><button data-x="${i}">Togli</button></div>`).join('');
+}
+$('#home').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'open') { $('#file').value = ''; $('#file').click(); return; }
+  if (b.dataset.n) openFile(now[+b.dataset.n]);
+  if (b.dataset.k) { audio(); try { const r = await tx('readonly', s => s.get(kept[+b.dataset.k].id)); load(r.dati); } catch (x) { say('Non riesco ad aprire questo brano: toglilo e riaprilo da iCloud.'); } }
+  if (b.dataset.x) { await tx('readwrite', s => s.delete(kept[+b.dataset.x].id)); drawHome(); }
+};
+$('#file').onchange = e => { const f = [...e.target.files].filter(x => /\.peslab$/i.test(x.name)); if (!f.length) { if (e.target.files.length) say('Scegli i brani nella cartella «Per iPhone».'); return; } now = f; drawHome(); if (f.length === 1) openFile(f[0]); };
+async function openFile(f) { audio(); say('Apro il brano…', true); try { load(await f.arrayBuffer()); } catch (e) { say('Il brano non è arrivato da iCloud: controlla Internet e riprova.'); } }
+function mark() { const k = song && kept.some(x => x.id === song.id); $('#bKeep').textContent = k ? 'Tenuto ✓' : 'Tieni'; $('#bKeep').classList.toggle('on', !!k); }
+$('#bKeep').onclick = async () => {
+  try {
+    if (kept.some(x => x.id === song.id)) { await tx('readwrite', s => s.delete(song.id)); say('Tolto dal telefono.'); }
+    else { const s0 = song, b0 = buf; await tx('readwrite', s => s.put({ id: s0.id, title: s0.title || '', artist: s0.artist || '', size: b0.byteLength, dati: b0 })); try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {} say('Tenuto sul telefono: ' + mb(b0.byteLength) + '. Si apre anche senza Internet.'); }
+  } catch (e) { say('Non riesco a salvarlo: forse manca spazio sul telefono.'); }
+  await drawHome(); mark();
+};
+
+// ---- audio ----
+let ready = null;
+function audio() {       // va chiamata dentro un tocco
+  if (!ctx) {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}   // suona anche con la levetta su silenzioso
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100 });
+    ready = ctx.audioWorklet.addModule('motore.js').then(() => {
+      node = new AudioWorkletNode(ctx, 'peslab', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+      node.port.onmessage = m => { for (const e of m.data) { if (e.t === 'pos') { pos = e.pos / ctx.sampleRate; at = performance.now(); } if (e.t === 'end') { setPlay(false); seekTo(0); } } };
+      node.connect(ctx.destination);
+    });
+  }
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
+}
+const i16 = f => { const o = new Int16Array(f.length); for (let i = 0; i < f.length; i++) { const v = f[i] * 32767; o[i] = v > 32767 ? 32767 : v < -32768 ? -32768 : v; } return o; };
+const params = () => node && node.port.postMessage({ t: 'set', p: { g: { master: 1, s: [voce ? 1 : 0, 1] }, tempo, pr: Math.pow(2, semi / 12) } });
+async function load(ab) {
+  const me = ++tok; setPlay(false); say('Preparo il brano…', true);
+  try {
+    if (new TextDecoder().decode(new Uint8Array(ab, 0, 8)) !== 'PESLAB1\n') throw new Error('formato');
+    const n = new DataView(ab).getUint32(8, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 12, n)));
+    await ready; let o = 12 + n; const st = [];
+    for (const len of h.parti) {              // una traccia alla volta, per non riempire la memoria
+      const a = await ctx.decodeAudioData(ab.slice(o, o + len)); o += len; if (me !== tok) return;
+      const L = i16(a.getChannelData(0)); st.push({ L, R: a.numberOfChannels > 1 ? i16(a.getChannelData(1)) : L });
+    }
+    const m = Math.min(...st.map(s => s.L.length)); for (const s of st) { const same = s.R === s.L; s.L = s.L.subarray(0, m).slice(); s.R = same ? s.L : s.R.subarray(0, m).slice(); }
+    const tr = [...new Set(st.flatMap(s => [s.L.buffer, s.R.buffer]))];
+    node.port.postMessage({ t: 'load', d: { oL: st[1].L, oR: st[1].R, st } }, tr);
+    song = h; buf = ab; song.dur = m / ctx.sampleRate; semi = h.semi || 0; tempo = h.tempo || 1; pos = shown = 0; lineKey = kdKey = '';
+    try { const p = JSON.parse(localStorage.getItem('pl:' + h.id) || 'null'); if (p) { semi = p.semi; tempo = p.tempo; } } catch (e) {}
+    build(); params(); ui(); mark(); $('#home').hidden = true; $('#pl').hidden = false; say('');
+  } catch (e) { if (me === tok) say(e.message === 'formato' ? 'Questo file non è un brano di PesLab.' : 'Non riesco ad aprire il brano: riprova.'); }
+}
+function setPlay(p) {
+  playing = p; at = performance.now(); if (node && song) node.port.postMessage({ t: p ? 'play' : 'pause' });
+  $('#ic').setAttribute('d', p ? 'M5 3h4v16H5zM13 3h4v16h-4z' : 'M6 3l13 8-13 8z'); $('#play').setAttribute('aria-label', p ? 'Pausa' : 'Play'); wake();
+}
+async function wake() { try { if (playing && !lock && navigator.wakeLock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => lock = null); } else if (!playing && lock) lock.release(); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { wake(); if (playing && ctx.state !== 'running') ctx.resume().catch(() => {}); } });
+function seekTo(t) { pos = shown = Math.max(0, Math.min(song.dur - .05, t)); at = performance.now(); node.port.postMessage({ t: 'seek', pos: pos * ctx.sampleRate }); }
+const cur = () => Math.min(song.dur, pos + (playing && ctx.state === 'running' ? (performance.now() - at) / 1000 * tempo : 0));
+$('#play').onclick = () => { audio(); setPlay(!playing); };
+$('#rew').onclick = () => seekTo(0); $('#bk').onclick = () => seekTo(cur() - 10);
+$('#back').onclick = () => { setPlay(false); tok++; song = buf = null; if (node) node.port.postMessage({ t: 'load', d: { oL: new Int16Array(1), oR: new Int16Array(1), st: [] } }); $('#pl').hidden = true; $('#home').hidden = false; drawHome(); };
+$('#seek').oninput = () => { drag = true; $('#t0').textContent = mmss($('#seek').value / 1000 * song.dur); };
+$('#seek').onchange = () => { seekTo($('#seek').value / 1000 * song.dur); drag = false; };
+const save = () => { try { localStorage.setItem('pl:' + song.id, JSON.stringify({ semi, tempo })); } catch (e) {} params(); ui(); };
+$('#kM').onclick = () => { semi = Math.max(-6, semi - 1); save(); }; $('#kP').onclick = () => { semi = Math.min(6, semi + 1); save(); };
+$('#sM').onclick = () => { tempo = Math.max(.5, +(tempo - .05).toFixed(2)); save(); }; $('#sP').onclick = () => { tempo = Math.min(1.5, +(tempo + .05).toFixed(2)); save(); };
+$('#kN').onclick = () => { semi = song.semi || 0; save(); }; $('#sN').onclick = () => { tempo = song.tempo || 1; save(); };
+$('#bV').onclick = () => { voce = !voce; params(); ui(); };
+$('#bA').onclick = () => { const on = !document.body.classList.contains('accT'); try { localStorage.setItem('accT', on ? '1' : '0'); } catch (e) {} acc(on); };
+function acc(on) { document.body.classList.toggle('accT', on); $('#bA').classList.toggle('on', on); $('#bA').setAttribute('aria-pressed', on); }
+try { acc(localStorage.getItem('accT') === '1'); } catch (e) {}
+function ui() {
+  $('#tt').textContent = song.title || ''; $('#ar').textContent = song.artist || ''; $('#t1').textContent = mmss(song.dur);
+  const an = song.analisi || {}; $('#kN').innerHTML = (an.key ? cname(an.key) : 'Tono') + `<small>${semi > 0 ? '+' + semi : semi || 'originale'}</small>`;
+  $('#sN').innerHTML = Math.round(tempo * 100) + '%<small>velocità</small>'; $('#bV').classList.toggle('on', voce); $('#bV').setAttribute('aria-pressed', voce); lineKey = kdKey = '';
+}
+
+// ---- testo e accordi ----
+function build() {
+  const raw = (song.testo && song.testo.lines || []).filter(l => l.t != null);
+  lines = raw.map((l, i) => {
+    const nt = i + 1 < raw.length ? raw[i + 1].t : l.t + 6; let ws;
+    if (l.w && l.w.length) ws = l.w.map(([a, b, w]) => ({ a, b, w }));
+    else { const ps = (l.s || '').split(/\s+/).filter(Boolean), end = Math.min(l.e || nt, l.t + Math.max(1.5, ps.length * .45), nt), tot = ps.reduce((x, p) => x + p.length + 1, 0) || 1; let k = 0; ws = ps.map(p => { const a = l.t + (end - l.t) * k / tot; k += p.length + 1; return { a, b: l.t + (end - l.t) * k / tot, w: p }; }); }
+    return { t: l.t, e: ws.length ? ws[ws.length - 1].b : nt, ws };
+  });
+}
+function lineHTML(l) {
+  const marks = new Map();
+  for (const k of song.analisi && song.analisi.chords || []) {
+    if (!k.c || k.t1 <= l.t - .2 || k.t0 >= l.e) continue;
+    let bi = 0; for (let j = 0; j < l.ws.length; j++) if (l.ws[j].a <= Math.max(k.t0, l.t) + .12) bi = j;
+    const n = cname(k.c); if (!marks.has(bi)) marks.set(bi, n); else if (marks.get(bi).split(' ').pop() !== n) { if (bi + 1 < l.ws.length && !marks.has(bi + 1) && l.ws[bi + 1].a < k.t1) marks.set(bi + 1, n); else marks.set(bi, marks.get(bi) + ' ' + n); }
+  }
+  return l.ws.map((w, j) => `<span class="w" data-a="${w.a}" data-b="${w.b}">${marks.has(j) ? '<i>' + esc(marks.get(j)) + '</i>' : ''}<span class="x">${esc(w.w)}</span></span>`).join('');
+}
+function tick() {
+  requestAnimationFrame(tick); if (!song) return;
+  const target = cur(); shown = !playing || Math.abs(target - shown) > .5 ? target : shown + (target - shown) * .3; const t = shown;
+  if (!drag) { $('#seek').value = t / song.dur * 1000; $('#t0').textContent = mmss(t); }
+  let li = -1; for (let j = 0; j < lines.length; j++) if (lines[j].t <= t + .25) li = j;
+  if (lineKey !== 'k' + li) {
+    lineKey = 'k' + li;
+    $('#lyr').innerHTML = !lines.length ? '<div id="wait">Testo non disponibile per questo brano.</div>' : [li - 1, li, li + 1, li + 2].map((j, k) => `<div class="ln ${k === 0 ? 'p' : k === 1 ? 'c' : ''}">${j >= 0 && j < lines.length ? lineHTML(lines[j]) : k === 1 && li < 0 ? '♪' : ''}</div>`).join('');
+  }
+  document.querySelectorAll('.ln.c .w').forEach(w => { const a = +w.dataset.a, b = +w.dataset.b, on = a <= t && t < b; w.classList.toggle('on', on); w.classList.toggle('done', t >= b); if (on) w.style.setProperty('--f', ((t - a) / Math.max(.05, b - a) * 100).toFixed(1) + '%'); });
+  const an = song.analisi || {}, ch = an.chords || [], beats = an.beats || [], seq = []; let i = 0; for (let j = 0; j < ch.length; j++) if (ch[j].t0 <= t) i = j;
+  for (let j = i; j < ch.length && seq.length < 4; j++) if (ch[j].c) seq.push(ch[j]);
+  const inK = (b, k) => b >= k.t0 - .05 && b < k.t1 - .05, kk = 'k' + seq.map(k => k.t0).join();
+  if (kk !== kdKey) { kdKey = kk; $('#kd').innerHTML = seq.map((k, j) => `<div class="${j ? '' : 'cur'}"><b class="dots">${'<em></em>'.repeat(Math.max(1, Math.min(8, beats.filter(b => inK(b, k)).length)))}</b><span>${esc(cname(k.c))}</span></div>`).join(''); }
+  if (seq.length) { const k = seq[0], el = $('#kd').firstElementChild, d = beats.filter(b => inK(b, k) && b <= t).length; el.querySelectorAll('em').forEach((x, j) => x.classList.toggle('on', j < d)); el.classList.toggle('soon', t >= k.t0 && k.t1 - t < 1.2); }
+}
+drawHome(); requestAnimationFrame(tick);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

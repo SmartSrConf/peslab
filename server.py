@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.26.2"
+VERSION = "2026.12.26.3"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -175,7 +175,7 @@ def setlists_waiting():
         except Exception:
             return True      # file arrivato a metà
     try:
-        names = [n for n in os.listdir(LIB) if not n.startswith(".")]
+        names = [n for n in os.listdir(LIB) if not n.startswith(".") and n != PHONE_DIR]
     except OSError:
         return True
     for n in names:          # manca del tutto: normale in un archivio nuovo, non se i brani stanno ancora arrivando
@@ -359,7 +359,7 @@ def list_songs():
     out = []
     for name in os.listdir(LIB):
         d = os.path.join(LIB, name)
-        if not os.path.isdir(d) or name.startswith("."):
+        if not os.path.isdir(d) or name.startswith(".") or name == PHONE_DIR:
             continue
         try:
             if not os.listdir(d):
@@ -395,6 +395,67 @@ def list_songs():
         out.append(inf)
     out.sort(key=lambda x: -(x.get("created") or 0))
     return out
+
+
+PHONE_DIR = "Per iPhone"
+PHONE = {"tot": 0, "fatti": 0, "ora": "", "errori": []}
+PHQ = queue.Queue()
+
+
+def phone_file(sid, semi=0, tempo=1):
+    """Un solo file leggero (voce mono 64k + base 128k + testo e accordi) per il lettore dell'iPhone."""
+    import struct
+    d = song_dir(sid); inf = get_info(sid) or {}
+    sd = os.path.join(d, "stems")
+    names = [f for f in (inf.get("stems") or []) if f.endswith(".mp3")]
+    if "vocals.mp3" not in names or len(names) < 2:
+        raise RuntimeError("tracce non ancora separate")
+    src = [os.path.join(sd, n) for n in names]
+    need = src + [os.path.join(d, n) for n in ("lyrics.json", "analysis.json")]
+    for i in range(60):                       # su Mac: aspetta che iCloud porti i file (max 5 minuti)
+        miss = [p for p in need if dataless(p)]
+        if not miss: break
+        for p in miss: ask_download(p)
+        time.sleep(5)
+    else:
+        raise RuntimeError("tracce ancora su iCloud")
+    an = read_json(os.path.join(d, "analysis.json")) or {}
+    tmp = tempfile.mkdtemp(prefix="peslab-iphone-")
+    try:
+        v, b = os.path.join(tmp, "v.mp3"), os.path.join(tmp, "b.mp3")
+        run = lambda *a: subprocess.run([ffmpeg(), "-y", "-loglevel", "error", *a], check=True)
+        run("-i", os.path.join(sd, "vocals.mp3"), "-af", "volume=0.9", "-ac", "1", "-ar", "44100", "-b:a", "64k", v)
+        rest = [p for p in src if not p.endswith("vocals.mp3")]
+        ins = [x for p in rest for x in ("-i", p)]
+        run(*ins, "-filter_complex", "".join("[%d:a]" % i for i in range(len(rest))) + "amix=inputs=%d:duration=longest:normalize=0,volume=0.9[m]" % len(rest),
+            "-map", "[m]", "-ac", "2", "-ar", "44100", "-b:a", "128k", b)
+        parts = [open(p, "rb").read() for p in (v, b)]
+        head = json.dumps({"id": sid, "title": inf.get("title"), "artist": inf.get("artist"), "semi": semi, "tempo": tempo,
+                           "analisi": {k: an.get(k) for k in ("bpm", "beats", "chords", "key", "dur")}, "testo": read_json(os.path.join(d, "lyrics.json")),
+                           "parti": [len(x) for x in parts]}, ensure_ascii=False).encode("utf-8")
+        name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', " ", " - ".join(x for x in (inf.get("title"), inf.get("artist")) if x))
+        name = re.sub(r"\s+", " ", name).strip(" .")[:110] or sid
+        out = os.path.join(LIB, PHONE_DIR); os.makedirs(out, exist_ok=True)
+        t = os.path.join(tmp, "x")
+        with open(t, "wb") as f:
+            f.write(b"PESLAB1\n" + struct.pack("<I", len(head)) + head)
+            for x in parts: f.write(x)
+        shutil.copyfile(t, os.path.join(out, name + ".peslab"))
+        log("Pronto per iPhone:", name, "%.1f MB" % (os.path.getsize(t) / 1e6))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def phone_worker():
+    while True:
+        b = PHQ.get()
+        PHONE["ora"] = (get_info(b["id"]) or {}).get("title") or b["id"]
+        try: phone_file(b["id"], b.get("semi") or 0, b.get("tempo") or 1)
+        except Exception as e:
+            log("Per iPhone:", PHONE["ora"], e)
+            PHONE["errori"].append(PHONE["ora"] + ": " + str(e)[:80])
+        PHONE["fatti"] += 1
+        if PHQ.empty(): PHONE["ora"] = ""
 
 
 _import_failed = set()
@@ -1028,6 +1089,8 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, f.read(), "image/png")
             if p == ["api", "live"]:
                 return self.send(200, dict(LIVE, ora=time.time()))
+            if p == ["api", "iphone"]:
+                return self.send(200, PHONE)
             if p == ["api", "stato"]:
                 return self.send(200, {"peslab": True, "versione": VERSION, "archivio": LIB, "porta": CFG["porta"], "indirizzi": [f"http://{i}:{CFG['porta']}" for i in lan_ips()],
                                        "dispositivo": device(), "in_coda": Q.qsize(), "mac": sys.platform == "darwin", "internet": bool((CFG.get("separazione_cloud") or "").strip()), "errore_internet": CLOUD_ERR})
@@ -1129,6 +1192,12 @@ class H(BaseHTTPRequestHandler):
                 self.send(200, {"ok": True, "file": n})
                 restart_later()
                 return
+            if p == ["api", "iphone"]:
+                ls = [b for b in (json.loads(self.body() or b"{}").get("brani") or []) if b.get("id") and get_info(b["id"])]
+                if PHONE["fatti"] >= PHONE["tot"]: PHONE.update(tot=0, fatti=0, errori=[])
+                PHONE["tot"] += len(ls)
+                for b in ls: PHQ.put(b)
+                return self.send(200, {"ok": True, "brani": len(ls)})
             if p == ["api", "youtube"]:
                 url = (json.loads(self.body() or b"{}").get("url") or "").strip()
                 if not re.match(r"^https?://", url):
@@ -1462,6 +1531,7 @@ def main():
         threading.Thread(target=upd_ytdlp, daemon=True).start()
     threading.Thread(target=worker, daemon=True).start()
     threading.Thread(target=yt_worker, daemon=True).start()
+    threading.Thread(target=phone_worker, daemon=True).start()
 
     def watcher():
         n = 0

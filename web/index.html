@@ -132,11 +132,11 @@ body.fs #mainCol{max-width:none;padding:2vh 4vw}body.fs .ln.c{font-size:clamp(34
     <section id="listView" hidden>
       <div class="lvh"><div><div class="muted small" id="lvKind">Archivio</div><div class="row" style="flex-wrap:nowrap"><h2 id="lvTitle">Tutti i brani</h2><button id="lvRenBtn" hidden title="Rinomina scaletta" aria-label="Rinomina scaletta">✎ Rinomina</button></div><div class="muted small" id="lvCount"></div></div><span class="sp"></span>
         <div class="row" id="lvTools"><button id="lvDup" title="Trova brani doppi">Cerca doppioni</button><button id="lvNorm" title="Pulisce titoli e autori">Normalizza nomi</button><button id="lvByArtist" title="Mette ogni brano nella scaletta del suo autore">Scalette per autore</button><button id="lvAdd">+ Aggiungi brani</button><input id="lvYt" type="url" placeholder="Link YouTube" aria-label="Link YouTube"><button id="lvYtGo">Scarica</button></div>
-        <div class="row" id="lvPlTools" hidden><button id="lvCheck" class="on" title="Controlla che tutti i brani della scaletta siano pronti">✓ Pronta per la serata?</button><button id="lvOff" hidden title="Scarica da iCloud su questo Mac tutti i brani della scaletta, per usarli senza Internet">📥 Tieni offline</button><button id="lvClean" hidden>Togli i brani eliminati</button><button id="lvDel">Elimina scaletta</button></div>
+        <div class="row" id="lvPlTools" hidden><button id="lvCheck" class="on" title="Controlla che tutti i brani della scaletta siano pronti">✓ Pronta per la serata?</button><button id="lvOff" hidden title="Scarica da iCloud su questo Mac tutti i brani della scaletta, per usarli senza Internet">📥 Tieni offline</button><button id="lvPhone" title="Prepara i brani della scaletta per il lettore PesLab sull’iPhone">📱 Per iPhone</button><button id="lvClean" hidden>Togli i brani eliminati</button><button id="lvDel">Elimina scaletta</button></div>
       </div>
       <input id="lvSearch" type="search" placeholder="Cerca" aria-label="Cerca" style="border:1px solid var(--line);background:var(--panel);border-radius:10px;min-height:42px;padding:0 12px;font-size:16px">
       <div id="plAddBox" hidden style="position:relative"><input id="plFind" type="search" placeholder="Cerca un brano dell’archivio da aggiungere a questa scaletta" aria-label="Cerca brani da aggiungere" style="width:100%;border:1px solid var(--acc);background:var(--panel);border-radius:10px;min-height:46px;padding:0 12px;font-size:16px"><div id="plFindRes" class="tb" style="margin-top:4px"></div></div>
-      <div id="selBar" hidden><b id="selN"></b><span style="flex:1"></span><button id="selAdd">Aggiungi a scaletta…</button><button id="selRetry" title="Rifà il lavoro sui brani andati in errore">↻ Riprova</button><button id="selYt" title="Rilegge da YouTube il titolo vero del brano">Titolo da YouTube</button><button id="selNorm">Normalizza nomi</button><button id="selSetArt">Imposta autore…</button><button id="selArt">Scalette per autore</button><button id="selRem" hidden>Togli dalla scaletta</button><button id="selDel">Elimina dall’archivio</button><button id="selClr">Annulla selezione</button></div>
+      <div id="selBar" hidden><b id="selN"></b><span style="flex:1"></span><button id="selAdd">Aggiungi a scaletta…</button><button id="selPhone" title="Prepara i brani selezionati per il lettore PesLab sull’iPhone">📱 Per iPhone</button><button id="selRetry" title="Rifà il lavoro sui brani andati in errore">↻ Riprova</button><button id="selYt" title="Rilegge da YouTube il titolo vero del brano">Titolo da YouTube</button><button id="selNorm">Normalizza nomi</button><button id="selSetArt">Imposta autore…</button><button id="selArt">Scalette per autore</button><button id="selRem" hidden>Togli dalla scaletta</button><button id="selDel">Elimina dall’archivio</button><button id="selClr">Annulla selezione</button></div>
       <div class="tb" id="lvTable"></div>
     </section>
     <section id="playerView">
@@ -2294,6 +2294,21 @@ function checkIssues() {
     return { n, id: x.id, t: x.title, p, a };
   }).filter(r => r.p.length);
 }
+async function toPhone(brani) {
+  let r; try { r = await (await fetch('api/iphone', { method: 'POST', body: JSON.stringify({ brani }) })).json(); } catch (e) { status('PesLab non risponde.', null); return; }
+  if (!r.brani) { status('Nessun brano da preparare.', null); return; }
+  const go = async () => {
+    let s; try { s = await (await fetch('api/iphone')).json(); } catch (e) { return; }
+    if (s.fatti < s.tot) { status('Per iPhone: ' + (s.fatti + 1) + ' di ' + s.tot + ' · ' + s.ora, s.fatti / s.tot); setTimeout(go, 1500); return; }
+    status((s.tot - s.errori.length) + ' brani pronti in iCloud, cartella «Per iPhone».' + (s.errori.length ? ' Non riusciti: ' + s.errori.join(' · ') : ''), null);
+  };
+  go();
+}
+$('#lvPhone').onclick = () => { const pl = pls.scalette.find(x => x.id === curList); if (pl) toPhone(pl.brani.map(b => ({ id: b.id, semi: b.semi || 0, tempo: b.tempo || 1 }))); };
+$('#selPhone').onclick = () => {
+  const pl = pls.scalette.find(x => x.id === curList);
+  toPhone(selIds().map(id => { const b = pl && pl.brani.find(y => y.id === id); return { id, semi: b && b.semi || 0, tempo: b && b.tempo || 1 }; }));
+};
 $('#lvOff').onclick = async () => {
   const pl = pls.scalette.find(x => x.id === curList); if (!pl) return;
   try { await fetch('api/offline', { method: 'POST', body: JSON.stringify({ ids: pl.brani.map(b => b.id) }) }); } catch (e) {}
