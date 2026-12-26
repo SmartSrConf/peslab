@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.26.7"
+VERSION = "2026.12.26.8"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -424,6 +424,43 @@ def phone_fetch(paths, dest):
     _phone_slow = 0
 
 
+def phone_sig(sid, inf, semi, tempo):
+    d = song_dir(sid)
+    mt = lambda *p: int(os.path.getmtime(os.path.join(d, *p))) if os.path.exists(os.path.join(d, *p)) else 0
+    return "2|%s|%s|%s|%s|%d|%d|%d" % (inf.get("title"), inf.get("artist"), semi or 0, tempo or 1, mt("stems", "vocals.mp3"), mt("lyrics.json"), mt("analysis.json"))
+
+
+_phone_tried = {}
+
+
+def phone_refresh():
+    """Le scalette già preparate per l'iPhone si rifanno da sole quando cambiano brani, testi, accordi o tonalità."""
+    import struct
+    root = os.path.join(LIB, PHONE_DIR)
+    if os.name != "nt" or not os.path.isdir(root) or PHONE["fatti"] < PHONE["tot"] or setlists_waiting(): return
+    pls = {(x.get("nome") or "").strip(): x for x in (read_json(os.path.join(LIB, "scalette.json")) or {}).get("scalette", [])}
+    for n in os.listdir(root):
+        if not (n.startswith("Scaletta ") and n.endswith(".peslab")): continue
+        with open(os.path.join(root, n), "rb") as f:
+            if f.read(8) != b"PESLABS\n": continue
+            h = json.loads(f.read(struct.unpack("<I", f.read(4))[0]))
+        pl = pls.get((h.get("nome") or "").strip())
+        if not pl or any(b.get("id") in JOBS for b in pl.get("brani", [])): continue
+        want, brani = [], []
+        for b in pl.get("brani", []):
+            inf = get_info(b.get("id") or "") if b.get("id") else None
+            if not inf or inf.get("status") != "pronto" or len(inf.get("stems") or []) < 4: continue
+            brani.append({"id": b["id"], "semi": b.get("semi") or 0, "tempo": b.get("tempo") or 1})
+            want.append(phone_sig(b["id"], inf, b.get("semi"), b.get("tempo")))
+        if not want or want == [b.get("sig") for b in h.get("brani", [])] or _phone_tried.get(n) == want: continue
+        _phone_tried[n] = want
+        log("La scaletta «%s» è cambiata: aggiorno il file per l'iPhone." % h["nome"])
+        PHONE.update(tot=len(brani) + 1, fatti=0, errori=[])
+        for b in brani: PHQ.put(b)
+        PHQ.put({"lista": h["nome"], "ids": [b["id"] for b in brani]})
+        return
+
+
 def phone_file(sid, semi=0, tempo=1):
     """Un solo file leggero (voce mono 64k + base 128k + testo e accordi) per il lettore dell'iPhone."""
     import struct
@@ -438,8 +475,7 @@ def phone_file(sid, semi=0, tempo=1):
         raise RuntimeError("tracce non ancora separate")
     src = [os.path.join(sd, n) for n in names]
     # già pronto e niente di cambiato: si riusa
-    mt = lambda p: int(os.path.getmtime(p)) if os.path.exists(p) else 0
-    sig = "2|%s|%s|%s|%s|%d|%d|%d" % (inf.get("title"), inf.get("artist"), semi, tempo, mt(os.path.join(sd, "vocals.mp3")), mt(os.path.join(d, "lyrics.json")), mt(os.path.join(d, "analysis.json")))
+    sig = phone_sig(sid, inf, semi, tempo)
     old_parts = None
     if os.path.exists(dst) and not dataless(dst):
         try:
@@ -493,7 +529,7 @@ def phone_list(nome, files):
         with open(p, "rb") as f:
             f.seek(8); n = struct.unpack("<I", f.read(4))[0]; h = json.loads(f.read(n))
         songs.append({"id": h["id"], "sig": h["sig"], "title": h["title"], "artist": h["artist"], "len": os.path.getsize(p)})
-    head = json.dumps({"nome": nome, "brani": songs}, ensure_ascii=False).encode("utf-8")
+    head = json.dumps({"nome": nome, "fatto": int(time.time()), "brani": songs}, ensure_ascii=False).encode("utf-8")
     root = os.path.join(LIB, PHONE_DIR)
     fd, t = tempfile.mkstemp(prefix="peslab-"); os.close(fd)
     try:
@@ -738,7 +774,7 @@ def chords_child(folder, old, out):
     write_json(out, {"bpm": float(bpm), "beats": [round(float(x), 4) for x in bt], "phase": ph, "chords": ch, "key": key, "dur": float(dur), "v": 2})
 
 
-def do_chords(sid, wait=60):
+def do_chords(sid, wait=60, force=False):
     d = song_dir(sid); tmp = tempfile.mkdtemp(prefix="peslab-accordi-")
     try:
         need = [os.path.join(d, "stems", k + ".mp3") for k in ("drums", "bass", "guitar", "piano", "other")]
@@ -746,23 +782,34 @@ def do_chords(sid, wait=60):
         err = []
         def go():
             try:
-                for p in need + [os.path.join(d, "analysis.json")]:
+                for p in need + ([] if force else [os.path.join(d, "analysis.json")]):
                     if os.path.exists(p): shutil.copyfile(p, os.path.join(tmp, os.path.basename(p)))
             except Exception as e: err.append(e)
         t = threading.Thread(target=go, daemon=True); t.start(); t.join(wait)
         if t.is_alive() or err: raise RuntimeError("tracce in arrivo da iCloud")
         out = os.path.join(tmp, "nuovo.json")
-        kw = {"creationflags": 0x4000} if os.name == "nt" else {"preexec_fn": lambda: os.nice(10)}   # priorità bassa: non disturba l'ascolto
+        kw = {} if os.name == "nt" else {"preexec_fn": lambda: os.nice(5)}
         r = subprocess.run([sys.executable, os.path.abspath(__file__), "--accordi", tmp, os.path.join(tmp, "analysis.json"), out],
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=600, **kw)
         if r.returncode or not os.path.exists(out): raise RuntimeError(r.stdout.decode("utf-8", "replace")[-200:])
         res = read_json(out); cur = read_json(os.path.join(d, "analysis.json")) or {}
-        if cur.get("v", 1) < 2 and os.path.isdir(d): write_json(os.path.join(d, "analysis.json"), res)
+        if (force or cur.get("v", 1) < 2) and os.path.isdir(d): write_json(os.path.join(d, "analysis.json"), res)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
 CHORDS = {"restano": 0, "ora": ""}
+CHQ = []            # richiesti a mano: passano davanti
+CHERR = {}
+
+
+def chords_asked():
+    while CHQ:
+        sid = CHQ[0]
+        CHORDS["ora"] = (get_info(sid) or {}).get("title") or ""
+        try: do_chords(sid, 120, True); CHERR.pop(sid, None); log("Accordi rifatti:", CHORDS["ora"])
+        except Exception as e: CHERR[sid] = str(e)[:120]; log("Accordi non rifatti:", CHORDS["ora"], e)
+        CHQ.pop(0)
 
 
 def chords_worker():
@@ -788,14 +835,20 @@ def chords_worker():
             todo.sort(key=lambda s: (s["id"] not in first, s.get("host") != me))
             CHORDS["restano"] = len(todo)
             for s in todo[:15]:
+                chords_asked()
                 CHORDS["ora"] = s.get("title") or ""
                 try:
                     do_chords(s["id"]); done.add(s["id"]); log("Accordi:", s.get("title"))
                 except Exception as e:
                     retry[s["id"]] = time.time() + 1800; log("Accordi non calcolati:", s.get("title"), e)
                 CHORDS["restano"] -= 1
-            CHORDS["ora"] = ""
-            if not todo: time.sleep(45)
+            chords_asked(); CHORDS["ora"] = ""
+            if not any(s["id"] in first for s in todo):      # la scaletta della band è a posto: aggiorna il file per l'iPhone
+                try: phone_refresh()
+                except Exception as e: log("Scaletta iPhone:", e)
+            for _ in range(0 if todo else 45):
+                if CHQ: break
+                time.sleep(1)
         except Exception as e:
             log("Accordi:", e); time.sleep(60)
 
@@ -1361,7 +1414,7 @@ class H(BaseHTTPRequestHandler):
             if p == ["api", "live"]:
                 return self.send(200, dict(LIVE, ora=time.time()))
             if p == ["api", "accordi"]:
-                return self.send(200, CHORDS)
+                return self.send(200, dict(CHORDS, chiesti=CHQ, errori=CHERR))
             if p == ["api", "iphone"]:
                 return self.send(200, PHONE)
             if p == ["api", "stato"]:
@@ -1480,6 +1533,10 @@ class H(BaseHTTPRequestHandler):
                     return self.send(400, {"errore": "link non valido"})
                 sid, esiste = add_youtube(url)
                 return self.send(200, {"id": sid, "esistente": True} if esiste else {"id": sid})
+            if len(p) == 4 and p[:2] == ["api", "brano"] and p[3] == "accordi":
+                if not get_info(p[2]): return self.send(404, {"errore": "brano non trovato"})
+                if p[2] not in CHQ: CHQ.append(p[2])
+                return self.send(200, {"ok": True})
             if len(p) == 4 and p[:2] == ["api", "brano"] and p[3] == "riprova":
                 inf = get_info(p[2]) or {}
                 if inf.get("original") and os.path.exists(os.path.join(song_dir(p[2]), inf["original"])):

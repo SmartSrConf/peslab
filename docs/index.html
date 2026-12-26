@@ -64,7 +64,7 @@ h2{font-size:14px;color:var(--mute);font-weight:600;margin:18px 0 6px}
   <section id="sNow" hidden><h2>Aperti adesso</h2><div id="now"></div></section>
 </main>
 <main id="pl" class="pg" hidden>
-  <header><button id="back" aria-label="Torna all'elenco">‹</button><div class="t"><b id="tt"></b><small id="ar"></small></div><button id="bKeep">Tieni</button></header>
+  <header><button id="back" aria-label="Torna all'elenco">‹</button><div class="t"><b id="tt"></b><small id="ar"></small></div><button id="bKeep">Tieni</button><button id="bSync" aria-label="Aggiorna da iCloud">↻</button></header>
   <div id="lyr"></div>
   <div id="kd"></div>
   <div class="low">
@@ -96,16 +96,18 @@ async function drawHome() {
   const has = kept.length > 0, lista = (kept.find(k => k.lista) || {}).lista, f = $('#find').value.trim().toLowerCase();
   $('#sNow').hidden = !now.length; $('#now').innerHTML = now.map((f, i) => `<div class="row"><button class="go" data-n="${i}"><b>${esc(f.name.replace(/( \w{6})?\.peslab$/i, ''))}</b><small>${mb(f.size)}</small></button></div>`).join('');
   $('#sKeep').hidden = $('#wipe').hidden = !has; $('#hint').hidden = has; $('#open').textContent = has ? 'Aggiorna la scaletta' : 'Carica la scaletta'; $('#open').classList.toggle('sm', has);
-  $('#kT').textContent = (lista || 'Sul telefono') + ' · ' + kept.length + (kept.length === 1 ? ' brano · ' : ' brani · ') + mb(kept.reduce((a, k) => a + k.size, 0)); $('#find').hidden = kept.length < 8;
+  $('#kT').textContent = (lista || 'Sul telefono') + ' · ' + kept.length + (kept.length === 1 ? ' brano · ' : ' brani · ') + mb(kept.reduce((a, k) => a + k.size, 0)); try { const q = localStorage.getItem('fatto'); if (q && lista) $('#kT').textContent += ' · del ' + q; } catch (e) {} $('#find').hidden = kept.length < 8;
   $('#keep').innerHTML = kept.map((k, i) => f && !(k.title + ' ' + k.artist).toLowerCase().includes(f) ? '' : `<div class="row"><button class="go" data-k="${i}"><b>${i + 1}. ${esc(k.title)}</b><small>${esc(k.artist || '')}</small></button></div>`).join('') || '<p class="hint">Nessun brano trovato.</p>';
 }
 $('#find').oninput = drawHome;
 async function openKept(i) { if (i < 0 || i >= kept.length) return; audio(); idx = i; try { load(await tx('readonly', (s, a) => a.get(kept[i].id))); } catch (x) { say('Non riesco ad aprire questo brano: aggiorna la scaletta.'); } }
 $('#prev').onclick = () => openKept(idx - 1); $('#next').onclick = () => openKept(idx + 1);
+let back = null;       // ↻ nel brano: riscarica la scaletta e torna allo stesso brano
+$('#bSync').onclick = () => { back = song && song.id; $('#file').value = ''; $('#file').click(); };
 let wipeAsk = 0;
 $('#home').onclick = async e => {
   const b = e.target.closest('button'); if (!b || busy) return;
-  if (b.id === 'open') { $('#file').value = ''; $('#file').click(); return; }
+  if (b.id === 'open') { back = null; $('#file').value = ''; $('#file').click(); return; }
   if (b.id === 'wipe') { if (Date.now() - wipeAsk > 4000) { wipeAsk = Date.now(); say('Tocca di nuovo per togliere tutti i brani dal telefono. L’archivio su iCloud non cambia.'); return; } wipeAsk = 0; await tx('readwrite', (s, a) => { s.clear(); a.clear(); }); $('#find').value = ''; say('Spazio liberato.'); drawHome(); }
   if (b.dataset.n) openFile(now[+b.dataset.n]);
   if (b.dataset.k) openKept(+b.dataset.k);
@@ -117,7 +119,7 @@ $('#file').onchange = async e => {
   if (one.length) { now = one; await drawHome(); if (one.length === 1) openFile(one[0]); }
 };
 async function loadList(f) {
-  if (busy) return; busy = true; let done = 0, n = 0;
+  if (busy) return; busy = true; let done = 0, n = 0; if (song && playing) setPlay(false);
   try {
     try { navigator.storage && navigator.storage.persist && await navigator.storage.persist(); } catch (e) {}
     const hl = new DataView(await f.slice(8, 12).arrayBuffer()).getUint32(0, true), h = JSON.parse(await f.slice(12, 12 + hl).text()); n = h.brani.length;
@@ -129,9 +131,12 @@ async function loadList(f) {
       await tx('readwrite', (s, a) => { s.put({ id: b.id, sig: b.sig, title: b.title || '', artist: b.artist || '', size: b.len, ord: i, lista: h.nome }); if (d) a.put(d, b.id); });
       say('Carico la scaletta: ' + (++done) + ' di ' + n + '. Tieni aperta questa pagina.', true);
     }
-    say('Scaletta pronta: ' + n + ' brani.');
+    const nu = h.brani.filter(b => !(old.get(b.id) && old.get(b.id).sig === b.sig)).length, q = h.fatto ? new Date(h.fatto * 1000).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    try { localStorage.setItem('fatto', q); } catch (e) {}
+    say(nu ? 'Scaletta aggiornata: ' + nu + (nu === 1 ? ' brano nuovo o cambiato.' : ' brani nuovi o cambiati.') : 'Hai già l’ultima versione' + (q ? ' (' + q + ')' : '') + '.');
   } catch (e) { say(done ? 'Mi sono fermato a ' + done + ' brani su ' + n + ': forse manca spazio sul telefono.' : 'La scaletta non è arrivata da iCloud: controlla Internet e riprova.'); }
-  busy = false; drawHome();
+  busy = false; await drawHome();
+  const i = back ? kept.findIndex(k => k.id === back) : -1; back = null; if (i >= 0 && !$('#pl').hidden) openKept(i);
 }
 async function openFile(f) { audio(); idx = -1; say('Apro il brano…', true); try { load(await f.arrayBuffer()); } catch (e) { say('Il brano non è arrivato da iCloud: controlla Internet e riprova.'); } }
 function mark() {
@@ -161,7 +166,7 @@ function audio() {       // va chiamata dentro un tocco
 const i16 = f => { const o = new Int16Array(f.length); for (let i = 0; i < f.length; i++) { const v = f[i] * 32767; o[i] = v > 32767 ? 32767 : v < -32768 ? -32768 : v; } return o; };
 const params = () => node && node.port.postMessage({ t: 'set', p: { g: { master: 1, s: [voce ? 1 : 0, 1] }, tempo, pr: Math.pow(2, semi / 12) } });
 async function load(ab) {
-  const me = ++tok; setPlay(false); say('Preparo il brano…', true);
+  const me = ++tok; setPlay(false); if ($('#msg').hidden || !/^(Scaletta|Hai)/.test($('#msg').textContent)) say('Preparo il brano…', true);
   try {
     if (new TextDecoder().decode(new Uint8Array(ab, 0, 8)) !== 'PESLAB1\n') throw new Error('formato');
     const n = new DataView(ab).getUint32(8, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 12, n)));
@@ -175,7 +180,7 @@ async function load(ab) {
     node.port.postMessage({ t: 'load', d: { oL: st[1].L, oR: st[1].R, st } }, tr);
     song = h; buf = ab; song.dur = m / ctx.sampleRate; semi = h.semi || 0; tempo = h.tempo || 1; pos = shown = 0; lineKey = kdKey = '';
     try { const p = JSON.parse(localStorage.getItem('pl:' + h.id) || 'null'); if (p) { semi = p.semi; tempo = p.tempo; } } catch (e) {}
-    build(); params(); ui(); mark(); $('#home').hidden = true; $('#pl').hidden = false; say('');
+    build(); params(); ui(); mark(); $('#home').hidden = true; $('#pl').hidden = false; if (/^(Preparo|Apro)/.test($('#msg').textContent)) say('');
   } catch (e) { if (me === tok) say(e.message === 'formato' ? 'Questo file non è un brano di PesLab.' : 'Non riesco ad aprire il brano: riprova.'); }
 }
 function setPlay(p) {

@@ -1,3 +1,7 @@
+Versione 2026.12.26.8
+- Scheda Accordi: pulsante «↻ Rifai accordi»
+- La scaletta per l'iPhone si aggiorna da sola quando cambiano accordi, testi o brani
+
 Versione 2026.12.26.7
 - Separazione su Internet: se il servizio chiede di aspettare, riprova invece di passare al computer
 
