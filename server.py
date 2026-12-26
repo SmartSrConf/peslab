@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.26.1"
+VERSION = "2026.12.26.2"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -711,7 +711,7 @@ def _rep(tok, method, url, data=None, ctype="application/json", timeout=120):
     req = urllib.request.Request(url if url.startswith("http") else REPLICATE + url, data=data, method=method,
                                  headers={"Authorization": "Bearer " + tok, "Content-Type": ctype, "User-Agent": "PesLab"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with net_open(req, timeout=timeout) as r:
             return json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
         raise RuntimeError("Replicate %s: %s" % (e.code, e.read()[:300].decode("utf-8", "replace")))
@@ -797,7 +797,7 @@ def cloud_separate(sid, orig, tmp, tok, model):
         ext = os.path.splitext(u.split("?")[0])[1] or ".bin"
         raw = os.path.join(tmp, "r_" + name + ext)
         req = urllib.request.Request(u, headers={"Authorization": "Bearer " + tok, "User-Agent": "PesLab"})
-        with urllib.request.urlopen(req, timeout=300) as r, open(raw, "wb") as w:
+        with net_open(req, timeout=300) as r, open(raw, "wb") as w:
             shutil.copyfileobj(r, w)
         p = os.path.join(tmp, name + ".mp3")
         if ext.lower() == ".mp3":
@@ -890,12 +890,27 @@ def do_lyrics(sid, auto):
 import urllib.request, zipfile, io
 
 
+def net_open(req, timeout):
+    """urlopen; se l'elenco certificati del computer contiene voci scadute, ricontrolla con quello aggiornato di certifi (la verifica resta attiva)."""
+    try:
+        return urllib.request.urlopen(req, timeout=timeout)
+    except urllib.error.URLError as e:
+        import ssl
+        if not isinstance(getattr(e, "reason", None), ssl.SSLCertVerificationError):
+            raise
+        try: import certifi
+        except ImportError: raise e
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)      # solo certifi, senza l'archivio di Windows
+        ctx.load_verify_locations(certifi.where())
+        return urllib.request.urlopen(req, timeout=timeout, context=ctx)
+
+
 def gh_get(url, raw=False):
     req = urllib.request.Request(url, headers={"User-Agent": "PesLab", "Accept": "application/vnd.github.raw" if raw else "application/vnd.github+json"})
     tok = (CFG.get("aggiornamenti_token") or "").strip()
     if tok:
         req.add_header("Authorization", "Bearer " + tok)
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with net_open(req, timeout=30) as r:
         return r.read()
 
 
