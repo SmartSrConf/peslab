@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.26.4"
+VERSION = "2026.12.26.5"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -403,6 +403,27 @@ PHONE = {"tot": 0, "fatti": 0, "ora": "", "errori": []}
 PHQ = queue.Queue()
 
 
+_phone_slow = 0
+
+
+def phone_fetch(paths, dest):
+    """Copia le tracce in locale; se sono ancora nella nuvola non aspetta all'infinito: il download continua in sottofondo."""
+    global _phone_slow
+    err = []
+    def go():
+        try:
+            for p in paths:
+                if os.path.exists(p): shutil.copyfile(p, os.path.join(dest, os.path.basename(p)))
+        except Exception as e: err.append(e)
+    t = threading.Thread(target=go, daemon=True); t.start()
+    t.join(60 if _phone_slow < 2 else 10)
+    if t.is_alive():
+        _phone_slow += 1
+        raise RuntimeError("tracce in arrivo da iCloud")
+    if err: raise RuntimeError("tracce in arrivo da iCloud (%s)" % type(err[0]).__name__)
+    _phone_slow = 0
+
+
 def phone_file(sid, semi=0, tempo=1):
     """Un solo file leggero (voce mono 64k + base 128k + testo e accordi) per il lettore dell'iPhone."""
     import struct
@@ -433,19 +454,21 @@ def phone_file(sid, semi=0, tempo=1):
         time.sleep(5)
     else:
         raise RuntimeError("tracce ancora su iCloud")
-    an = read_json(os.path.join(d, "analysis.json")) or {}
     tmp = tempfile.mkdtemp(prefix="peslab-iphone-")
     try:
+        phone_fetch(need, tmp)
+        src = [os.path.join(tmp, n) for n in names]
+        an = read_json(os.path.join(tmp, "analysis.json")) or {}
         v, b = os.path.join(tmp, "v.mp3"), os.path.join(tmp, "b.mp3")
-        run = lambda *a: subprocess.run([ffmpeg(), "-y", "-loglevel", "error", *a], check=True)
-        run("-i", os.path.join(sd, "vocals.mp3"), "-af", "volume=0.9", "-ac", "1", "-ar", "44100", "-b:a", "56k", v)
+        run = lambda *a: subprocess.run([ffmpeg(), "-y", "-loglevel", "error", *a], check=True, timeout=300, stdin=subprocess.DEVNULL)
+        run("-i", os.path.join(tmp, "vocals.mp3"), "-af", "volume=0.9", "-ac", "1", "-ar", "44100", "-b:a", "56k", v)
         rest = [p for p in src if not p.endswith("vocals.mp3")]
         ins = [x for p in rest for x in ("-i", p)]
         run(*ins, "-filter_complex", "".join("[%d:a]" % i for i in range(len(rest))) + "amix=inputs=%d:duration=longest:normalize=0,volume=0.9[m]" % len(rest),
             "-map", "[m]", "-ac", "2", "-ar", "44100", "-b:a", "96k", b)
         parts = [open(p, "rb").read() for p in (v, b)]
         head = json.dumps({"id": sid, "sig": sig, "title": inf.get("title"), "artist": inf.get("artist"), "semi": semi, "tempo": tempo,
-                           "analisi": {k: an.get(k) for k in ("bpm", "beats", "chords", "key", "dur")}, "testo": read_json(os.path.join(d, "lyrics.json")),
+                           "analisi": {k: an.get(k) for k in ("bpm", "beats", "chords", "key", "dur")}, "testo": read_json(os.path.join(tmp, "lyrics.json")),
                            "parti": [len(x) for x in parts]}, ensure_ascii=False).encode("utf-8")
         t = os.path.join(tmp, "x")
         with open(t, "wb") as f:

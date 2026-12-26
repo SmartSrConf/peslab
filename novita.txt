@@ -1,3 +1,6 @@
+Versione 2026.12.26.5
+- 📱 Per iPhone: i brani ancora in arrivo da iCloud non bloccano più la scaletta
+
 Versione 2026.12.26.4
 - 📱 Per iPhone: tutta la scaletta in un file solo, da caricare con un tocco
 
