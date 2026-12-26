@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.26.8"
+VERSION = "2026.12.26.9"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -647,6 +647,38 @@ def job_update(sid, fase=None, progress=None, msg=None):
     if msg is not None: j["msg"] = msg
 
 
+def chord_types(ch, C, B, bounds):
+    """Aggiunge settime, sus, diminuiti e basso agli accordi maggiori/minori già trovati (r, q restano la versione «facile»)."""
+    import numpy as np
+    seg, med = [], {}
+    for c in ch:
+        if not c["c"]: seg.append(None); continue
+        i = [k for k in range(len(C)) if bounds[k] >= c["t0"] - .01 and bounds[k + 1] <= c["t1"] + .01]
+        if not i: seg.append(None); continue
+        r, q = c["c"]["r"], c["c"]["q"]
+        v = np.roll(C[i].mean(0), -r); third = 3 if q else 4
+        v = v / (np.mean([v[0], v[third], v[7]]) + 1e-9)
+        seg.append((i, v)); med.setdefault((r, q), []).append(v)
+    med = {k: np.median(v, axis=0) for k, v in med.items() if len(v) > 2}
+    for c, s in zip(ch, seg):
+        if not s: continue
+        (i, v), r, q = s, c["c"]["r"], c["c"]["q"]
+        m = med.get((r, q)); w = v if m is None else .65 * v + .35 * m      # lo stesso accordo tende a tornare uguale nel brano
+        third = 3 if q else 4; e = None
+        if q and v[6] > .75 and v[6] > 1.5 * v[7]: e = "m7b5" if w[10] > .3 else "dim"
+        elif v[5] > .7 and v[third] < .35 * v[5] and v[7] > .4: e = "sus4"
+        elif v[2] > .8 and v[third] < .3 * v[2] and v[7] > .4: e = "sus2"
+        elif w[10] > .3 and v[10] > .22: e = "7"
+        elif not q and w[11] > .5 and v[11] > .42: e = "maj7"
+        if e: c["c"]["e"] = e
+        if len(i) >= 2:                         # basso diverso dalla fondamentale, stabile per quasi tutto l'accordo
+            top = B[i].argmax(1); ok = B[i].max(1) > .5
+            if ok.sum() >= 2:
+                n = np.bincount(top[ok], minlength=12); b = int(n.argmax())
+                if (b - r) % 12 in (third, 7, 10, 2) and n[b] >= .75 * len(i) and B[i][:, r].mean() < .35: c["c"]["b"] = b
+    return ch
+
+
 def chords_child(folder, old, out):
     """Battiti, accordi e tonalità dalle tracce separate (senza voce; la batteria serve solo per i battiti)."""
     import numpy as np
@@ -771,7 +803,8 @@ def chords_child(folder, old, out):
         ch, key = decode(f, ph); n = phase_of(ch, bt)
         if n == ph: break
         ph = n
-    write_json(out, {"bpm": float(bpm), "beats": [round(float(x), 4) for x in bt], "phase": ph, "chords": ch, "key": key, "dur": float(dur), "v": 2})
+    ch = chord_types(ch, f["C"], f["B"], f["bounds"])
+    write_json(out, {"bpm": float(bpm), "beats": [round(float(x), 4) for x in bt], "phase": ph, "chords": ch, "key": key, "dur": float(dur), "v": 3})
 
 
 def do_chords(sid, wait=60, force=False):
@@ -793,7 +826,7 @@ def do_chords(sid, wait=60, force=False):
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=600, **kw)
         if r.returncode or not os.path.exists(out): raise RuntimeError(r.stdout.decode("utf-8", "replace")[-200:])
         res = read_json(out); cur = read_json(os.path.join(d, "analysis.json")) or {}
-        if (force or cur.get("v", 1) < 2) and os.path.isdir(d): write_json(os.path.join(d, "analysis.json"), res)
+        if (force or cur.get("v", 1) < 3) and os.path.isdir(d): write_json(os.path.join(d, "analysis.json"), res)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -828,7 +861,7 @@ def chords_worker():
                 if any(dataless(os.path.join(song_dir(sid), "stems", k + ".mp3")) for k in ("bass", "other")): continue
                 ap = os.path.join(song_dir(sid), "analysis.json")
                 if dataless(ap): ask_download(ap); continue
-                if (read_json(ap) or {}).get("v", 1) >= 2: done.add(sid); continue
+                if (read_json(ap) or {}).get("v", 1) >= 3: done.add(sid); continue
                 todo.append(s)
             pl = next((x for x in (read_json(os.path.join(LIB, "scalette.json")) or {}).get("scalette", []) if (x.get("nome") or "").strip().lower() == "pes band"), {})
             first = {b.get("id") for b in pl.get("brani", [])}

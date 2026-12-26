@@ -1,5 +1,5 @@
 // la pagina si apre anche senza Internet; con Internet prende sempre la versione nuova
-const C = 'peslab-3', F = ['./', 'motore.js', 'manifest.webmanifest', 'icona-180.png'];
+const C = 'peslab-4', F = ['./', 'motore.js', 'manifest.webmanifest', 'icona-180.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(F))); self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

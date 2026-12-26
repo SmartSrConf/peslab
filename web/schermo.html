@@ -26,6 +26,7 @@ body:not(.accT) .w{padding-top:0}body:not(.accT) .w i{display:none}
 #kd{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;gap:8px;align-items:end;max-width:720px;margin:0 auto}
 #kd div{display:grid;justify-items:center;gap:6px;opacity:.6}#kd div:nth-child(3){opacity:.45}#kd div:nth-child(4){opacity:.35}#kd .cur{opacity:1}
 #kd span{font-weight:800;line-height:1;font-size:clamp(21px,6vw,34px);white-space:nowrap}#kd .cur span{font-size:clamp(34px,10vw,58px)}
+#kd .l5{font-size:clamp(15px,4.2vw,24px)}#kd .l7{font-size:clamp(12px,3.4vw,19px)}#kd .cur .l5{font-size:clamp(25px,7vw,42px)}#kd .cur .l7{font-size:clamp(20px,5.4vw,32px)}
 .dots{display:flex;flex-wrap:wrap;justify-content:center;align-content:end;gap:5px;max-width:47px}.dots em{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--mute)}
 #kd .cur .dots{gap:6px;max-width:66px}#kd .cur .dots em{width:12px;height:12px}
 .cur .dots em:last-child{border-color:var(--acc)}.cur .dots em.on{background:var(--acc);border-color:var(--acc)}
@@ -44,7 +45,8 @@ const $ = s => document.querySelector(s);
 const NM = { it: ['Do','Do#','Re','Mi♭','Mi','Fa','Fa#','Sol','La♭','La','Si♭','Si'], en: ['C','C#','D','E♭','E','F','F#','G','A♭','A','B♭','B'] };
 let L = {}, got = 0, base = 0, shown = 0, song = null, sid = null, lines = [], lineKey = '', kdKey = '';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const cname = c => c ? NM[L.not || 'en'][(((c.r + (L.semi || 0)) % 12) + 12) % 12] + (c.q ? 'm' : '') : '';
+const SUF = c => c.e === '7' ? (c.q ? 'm7' : '7') : c.e === 'm7b5' ? 'm7♭5' : c.e ? c.e : c.q ? 'm' : '';
+const nt = r => NM[L.not || 'en'][(((r + (L.semi || 0)) % 12) + 12) % 12], cname = c => !c ? '' : L.easy ? nt(c.r) + (c.q ? 'm' : '') : nt(c.r) + SUF(c) + (c.b != null ? '/' + nt(c.b) : '');
 async function poll() {
   try {
     const r = await fetch('api/live', { cache: 'no-store' }); const j = await r.json();
@@ -80,7 +82,7 @@ function tick() {
   shown = Math.abs(target - shown) > 1.5 ? target : shown + (target - shown) * 0.25;
   const t = shown;
   let li = -1; for (let j = 0; j < lines.length; j++) if (lines[j].t <= t + .25) li = j;
-  const key = sid + '|' + li + '|' + L.semi + L.not;
+  const key = sid + '|' + li + '|' + L.semi + L.not + L.easy;
   if (key !== lineKey) {
     lineKey = key;
     if (!lines.length) $('#lyr').innerHTML = '<div id="wait">Testo non ancora disponibile per questo brano.</div>';
@@ -92,10 +94,10 @@ function tick() {
   const beats = song.analisi && song.analisi.beats || [], seq = [];
   for (let j = Math.max(i, 0); j < ch.length && seq.length < 4; j++) if (ch[j].c) seq.push(ch[j]);
   const inK = (b, k) => b >= k.t0 - .05 && b < k.t1 - .05;
-  const kk = sid + '|' + L.semi + L.not + '|' + seq.map(k => k.t0).join(',');
+  const kk = sid + '|' + L.semi + L.not + L.easy + '|' + seq.map(k => k.t0).join(',');
   if (kk !== kdKey) {
     kdKey = kk;
-    $('#kd').innerHTML = seq.map((k, j) => `<div class="${j ? '' : 'cur'}"><b class="dots">${'<em></em>'.repeat(Math.max(1, Math.min(8, beats.filter(b => inK(b, k)).length)))}</b><span>${esc(cname(k.c))}</span></div>`).join('');
+    $('#kd').innerHTML = seq.map((k, j) => `<div class="${j ? '' : 'cur'}"><b class="dots">${'<em></em>'.repeat(Math.max(1, Math.min(8, beats.filter(b => inK(b, k)).length)))}</b><span class="${cname(k.c).length > 6 ? 'l7' : cname(k.c).length > 4 ? 'l5' : ''}">${esc(cname(k.c))}</span></div>`).join('');
   }
   if (seq.length) {
     const k = seq[0], el = $('#kd').firstElementChild, done = beats.filter(b => inK(b, k) && b <= t).length;

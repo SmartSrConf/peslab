@@ -315,7 +315,7 @@ label.f input[type=number],select{border:1px solid var(--line);background:var(--
     </div>
 
     <div class="card">
-      <div class="hd"><h3>Accordi</h3><div class="row"><button id="notEn" class="on small">C D E</button><button id="notIt" class="small">Do Re Mi</button></div></div>
+      <div class="hd"><h3>Accordi</h3><div class="row"><button id="bEasy" class="small" aria-pressed="false" title="Solo accordi maggiori e minori, senza settime e altre estensioni">Accordi facili</button><button id="notEn" class="on small">C D E</button><button id="notIt" class="small">Do Re Mi</button></div></div>
       <div class="row"><label class="f" style="flex:1">Capotasto<select id="capo"></select></label><label class="f" style="flex:1">Diagrammi<select id="diagMode"><option value="g">Chitarra</option><option value="n">Nascosti</option></select></label></div>
       <div class="row" style="margin:10px 0" id="reChRow" hidden><button id="reCh" title="Ricalcola battiti e accordi dalle tracce separate e aggiorna la scaletta dell’iPhone">↻ Rifai accordi</button><span class="muted small" id="reChT"></span></div>
       <div class="muted small" id="capoNote"></div>
@@ -823,8 +823,8 @@ const LBL = { vocals: 'Voce', drums: 'Batteria', bass: 'Basso', guitar: 'Chitarr
 const LOCAL_KEYS = ['vocals', 'drums', 'bass', 'other'];
 const st = { tempo: 1, semi: 0, cents: 0, loop: { on: false, a: 0, b: 0 }, vol: {}, mute: {}, solo: {}, click: false, countIn: false, capo: 0, not: 'en', zoom: 1, playing: false, reps: 0, tr: { on: false } };
 let lastChordKey = '', ctx = null, node = null, eng = null, send = null, worklet = false, sr = 44100, song = null, lastPos = 0, lastT = 0, worker = null, dl = null, srv = null;
-try { const p = JSON.parse(localStorage.getItem('peslab:prefs') || '{}'); if (p.not) st.not = p.not; if (p.capo) st.capo = p.capo; } catch (e) {}
-const savePrefs = () => { try { localStorage.setItem('peslab:prefs', JSON.stringify({ not: st.not, capo: st.capo })); } catch (e) {} };
+try { const p = JSON.parse(localStorage.getItem('peslab:prefs') || '{}'); if (p.not) st.not = p.not; if (p.capo) st.capo = p.capo; st.easy = !!p.easy; } catch (e) {}
+const savePrefs = () => { try { localStorage.setItem('peslab:prefs', JSON.stringify({ not: st.not, capo: st.capo, easy: st.easy })); } catch (e) {} };
 
 // ---------- audio ----------
 async function initAudio() {
@@ -962,7 +962,8 @@ function separate(mode) {
 
 // ---------- names, chords ----------
 const nm = r => NM[st.not][((r % 12) + 12) % 12];
-const chordName = c => c ? nm(c.r + st.semi) + (c.q ? 'm' : '') : '–';
+const SUF = c => c.e === '7' ? (c.q ? 'm7' : '7') : c.e === 'm7b5' ? 'm7♭5' : c.e ? c.e : c.q ? 'm' : '';
+const chordName = c => !c ? '–' : st.easy ? nm(c.r + st.semi) + (c.q ? 'm' : '') : nm(c.r + st.semi) + SUF(c) + (c.b != null ? '/' + nm(c.b + st.semi) : '');
 function keyName() { const k = song && song.an && song.an.key; if (!k) return '…'; return nm(k.r + st.semi) + ' ' + (k.q ? (st.not === 'it' ? 'minore' : 'minor') : (st.not === 'it' ? 'maggiore' : 'major')); }
 const fmt = s => { s = Math.max(0, s); const m = Math.floor(s / 60), x = s - m * 60; return m + ':' + (x < 10 ? '0' : '') + x.toFixed(1); };
 const fmt0 = s => { const m = Math.floor(s / 60), x = Math.floor(s - m * 60); return m + ':' + (x < 10 ? '0' : '') + x; };
@@ -985,9 +986,16 @@ function shape(r, q) {
   if (fE <= fA) return q ? [fE, fE + 2, fE + 2, fE, fE, fE] : [fE, fE + 2, fE + 2, fE + 1, fE, fE];
   return q ? [-1, fA, fA + 2, fA + 2, fA + 1, fA] : [-1, fA, fA + 2, fA + 2, fA + 2, fA];
 }
+const SH7 = { '0:7': [-1,3,2,3,1,0], '2:7': [-1,-1,0,2,1,2], '7:7': [3,2,0,0,0,1], '11:7': [-1,2,1,2,0,2], '0:maj7': [-1,3,2,0,0,0], '2:maj7': [-1,-1,0,2,2,2], '5:maj7': [-1,-1,3,2,1,0], '7:maj7': [3,2,0,0,0,2], '2:m7': [-1,-1,0,2,1,1], '2:sus4': [-1,-1,0,2,3,3], '2:sus2': [-1,-1,0,2,3,0] };
+function shapeX(r, q, e) {
+  r = ((r % 12) + 12) % 12; const k = e === '7' && q ? 'm7' : e, o = SH7[r + ':' + k]; if (o) return o;
+  const E = { '7': [0,2,0,1,0,0], m7: [0,2,0,0,0,0], maj7: [0,-1,1,1,0,-1], sus4: [0,2,2,2,0,0] }[k], A = { '7': [-1,0,2,0,2,0], m7: [-1,0,2,0,1,0], maj7: [-1,0,2,1,2,0], sus4: [-1,0,2,2,3,0], sus2: [-1,0,2,2,0,0], dim: [-1,0,1,2,1,-1], m7b5: [-1,0,1,0,1,-1] }[k];
+  const fe = (r + 8) % 12, fa = (r + 3) % 12, [t, f] = E && (fe < fa || !A) ? [E, fe] : [A, fa];
+  return t.map(x => x < 0 ? -1 : x + f);
+}
 function diagram(c, w) {
   if (!c || $('#diagMode').value === 'n') return '';
-  const s = shape(c.r + st.semi - st.capo, c.q), fr = s.filter(x => x > 0), mx = Math.max(...fr, 1), mnF = Math.min(...fr, 99);
+  const s = c.e && !st.easy ? shapeX(c.r + st.semi - st.capo, c.q, c.e) : shape(c.r + st.semi - st.capo, c.q), fr = s.filter(x => x > 0), mx = Math.max(...fr, 1), mnF = Math.min(...fr, 99);
   const base = mx <= 4 ? 1 : mnF, W = w, H = w * 1.15, x0 = W * .18, x1 = W * .9, y0 = H * .2, y1 = H * .92, dx = (x1 - x0) / 5, dy = (y1 - y0) / 4;
   let g = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Diagramma ${chordName(c)}">`;
   for (let i = 0; i < 6; i++) g += `<line x1="${x0 + i * dx}" y1="${y0}" x2="${x0 + i * dx}" y2="${y1}" stroke="currentColor" stroke-opacity=".55"/>`;
@@ -1085,6 +1093,8 @@ $('#capo').value = st.capo;
 $('#capo').onchange = e => { st.capo = +e.target.value; savePrefs(); renderChart(); };
 $('#diagMode').onchange = () => { lastChordKey = ''; };
 function setNot(n) { st.not = n; $('#notIt').classList.toggle('on', n === 'it'); $('#notEn').classList.toggle('on', n === 'en'); savePrefs(); if (song) { renderChips(); renderChart(); } lastChordKey = ''; }
+function setEasy(on) { st.easy = on; $('#bEasy').classList.toggle('on', on); $('#bEasy').setAttribute('aria-pressed', on); savePrefs(); if (song) { renderChips(); renderChart(); } lastChordKey = ''; karSrc = null; }
+$('#bEasy').onclick = () => setEasy(!st.easy); setTimeout(() => setEasy(!!st.easy), 0);
 $('#notIt').onclick = () => setNot('it'); $('#notEn').onclick = () => setNot('en'); setNot(st.not);
 
 // ---------- trainer ----------
@@ -1192,7 +1202,7 @@ function draw() {
   lyrTick(t); karTick(t); barTick(t);
   if (an) {
     const i = chordAt(t), c = an.chords[i], nx = an.chords.slice(i + 1).find(x => x.c);
-    const key = (c && c.c ? c.c.r + ':' + c.c.q : 'n') + st.semi + st.capo + st.not + $('#diagMode').value;
+    const key = (c && c.c ? c.c.r + ':' + c.c.q + (c.c.e || '') + (c.c.b ?? '') : 'n') + st.easy + st.semi + st.capo + st.not + $('#diagMode').value;
     if (key !== lastChordKey) { lastChordKey = key; $('#curChord').textContent = c ? chordName(c.c) : '–'; $('#curDiag').innerHTML = c ? diagram(c.c, 64) : ''; }
     $('#nextChord').textContent = nx ? chordName(nx.c) : '–';
     let bi = 0; while (bi < an.beats.length && an.beats[bi] <= t) bi++;
@@ -1316,7 +1326,7 @@ function karTick(t) {
   const seq = [];
   if (ci >= 0) { for (let j = ci; j < ch.length && seq.length < 5; j++) if (ch[j].c) seq.push(ch[j]); }
   const nb = k => { let n = 0; for (const b of an.beats) { if (b >= k.t1 - 0.05) break; if (b >= k.t0 - 0.05) n++; } return Math.max(1, Math.min(8, n)); };
-  const ck = seq.map(k => k.t0.toFixed(2) + k.c.r + ':' + k.c.q).join(',') + st.semi + st.capo + st.not;
+  const ck = seq.map(k => k.t0.toFixed(2) + k.c.r + ':' + k.c.q + (k.c.e || '')).join(',') + st.easy + st.semi + st.capo + st.not;
   if (ck !== song.kdKey) {
     song.kdKey = ck;
     $('#kd').innerHTML = seq.map((k, j) => `<div class="${j ? 'nx nx' + j : 'cur'}"><b class="dots">${'<em></em>'.repeat(nb(k))}</b><span>${chordName(k.c)}</span></div>`).join('');
@@ -1753,11 +1763,11 @@ setInterval(async () => {
 let liveKey = '', liveT = 0;
 setInterval(() => {
   if (!srv || !song || !song.sid) return;
-  const pos = curPos() / sr, k = [song.sid, st.playing, st.tempo, st.semi, st.capo, st.not, accTesto, Math.round(pos * 2)].join('|');
+  const pos = curPos() / sr, k = [song.sid, st.playing, st.tempo, st.semi, st.capo, st.not, accTesto, st.easy, Math.round(pos * 2)].join('|');
   if (k === liveKey && Date.now() - liveT < 1000) return;
   liveKey = k; liveT = Date.now();
   const ids = qIdx >= 0 ? queue() : [], nx = ids[qIdx + 1] ? lib.find(x => x.id === ids[qIdx + 1]) : null;
-  fetch('api/live', { method: 'POST', body: JSON.stringify({ sid: song.sid, pos, playing: st.playing, tempo: st.tempo, semi: st.semi, capo: st.capo, not: st.not, acc: accTesto,
+  fetch('api/live', { method: 'POST', body: JSON.stringify({ sid: song.sid, pos, playing: st.playing, tempo: st.tempo, semi: st.semi, capo: st.capo, not: st.not, acc: accTesto, easy: !!st.easy,
     title: song.name || '', artist: song.artist || '', next: nx ? nx.title : '' }) }).catch(() => {});
 }, 250);
 const fmtT = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
