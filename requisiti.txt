@@ -8,6 +8,7 @@ pyyaml
 tqdm
 soundfile
 # download, conversione audio, testi
-yt-dlp
+yt-dlp[default]
+deno
 imageio-ffmpeg
 faster-whisper

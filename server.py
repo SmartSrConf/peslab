@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.25.8"
+VERSION = "2026.12.26.1"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -458,6 +458,7 @@ def yt_worker():
             traceback.print_exc()
             msg = str(e)
             if "Sign in" in msg or "confirm" in msg.lower(): msg = "YouTube ha bloccato il download di questo video (richiede accesso)."
+            elif "Requested format is not available" in msg: msg = "YouTube non ha dato l'audio di questo video: riprova tra qualche minuto."
             elif "Unsupported URL" in msg or "is not a valid URL" in msg: msg = "Link non valido."
             try: set_info(sid, status="errore", error=msg[:400])
             except Exception: pass
@@ -565,7 +566,42 @@ def check_inbox():
         log("Da scaricare.txt:", e)
 
 
+_yt_lock = threading.Lock()
+_yt_tried = 0
+
+
+def ensure_yt_tools():
+    """YouTube nasconde i formati audio dietro calcoli in JavaScript: a yt-dlp servono Deno e yt-dlp-ejs. Se mancano li installa."""
+    global _yt_tried
+    import importlib.util, sysconfig
+    deno = os.path.join(sysconfig.get_path("scripts"), "deno" + (".exe" if os.name == "nt" else ""))
+    ok = lambda: (os.path.exists(deno) or bool(shutil.which("deno"))) and importlib.util.find_spec("yt_dlp_ejs") is not None
+    if ok(): return True
+    with _yt_lock:
+        importlib.invalidate_caches()
+        if ok(): return True
+        if time.time() - _yt_tried < 600: return False     # appena provato: non insistere a ogni brano
+        _yt_tried = time.time()
+        exe = "uv.exe" if os.name == "nt" else "uv"
+        uv = shutil.which("uv") or os.path.join(os.path.expanduser("~"), ".local", "bin", exe)
+        py = os.path.join(os.path.dirname(sys.executable), "python.exe") if os.name == "nt" else sys.executable
+        log("Installo il componente per YouTube (Deno, circa 45 MB, una volta sola)…")
+        try:
+            r = subprocess.run([uv, "pip", "install", "--python", py, "-q", "-U", "yt-dlp[default]", "deno"],
+                               timeout=600, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            if r.returncode: log("Componente YouTube non installato:", r.stdout.decode("utf-8", "replace")[-300:])
+        except Exception as e:
+            log("Componente YouTube non installato:", e)
+        importlib.invalidate_caches()
+        for m in [m for m in sys.modules if m.split(".")[0] in ("yt_dlp", "yt_dlp_ejs")]:
+            sys.modules.pop(m, None)       # la versione nuova vale subito, senza riavviare
+        if ok(): log("Componente YouTube pronto.")
+        return ok()
+
+
 def do_youtube(sid, url):
+    try: ensure_yt_tools()
+    except Exception as e: log("Componente YouTube:", e)
     import yt_dlp
     d = song_dir(sid)
     inf0 = get_info(sid) or {}
@@ -585,7 +621,8 @@ def do_youtube(sid, url):
     clean = "https://www.youtube.com/watch?v=" + vid if vid else url
     info, last = None, None
     # YouTube a volte risponde 403: si riprova presentandosi come app diverse
-    for client in (None, ["tv", "web_safari"], ["ios"], ["android"], ["mweb"]):
+    for i, client in enumerate((None, ["tv", "web_safari"], ["ios"], ["android"], ["mweb"], None, ["tv", "web_safari"])):
+        if i == 5: time.sleep(15)      # seconda passata: spesso YouTube cambia idea dopo pochi secondi
         shutil.rmtree(dl, ignore_errors=True); os.makedirs(dl, exist_ok=True)
         opts = {"format": "bestaudio/best", "outtmpl": os.path.join(dl, "download.%(ext)s"), "noplaylist": True,
                 "quiet": True, "no_warnings": True, "progress_hooks": [hook], "retries": 5, "fragment_retries": 5}
@@ -596,7 +633,7 @@ def do_youtube(sid, url):
                 info = y.extract_info(clean, download=True)
             break
         except Exception as e:
-            last = e
+            last = last or e
             log("YouTube, tentativo non riuscito", client or "standard", str(e)[-120:])
     if info is None:
         raise RuntimeError(re.sub(r"\x1b\[[0-9;]*m", "", str(last))[-200:] if last else "Download non riuscito")
@@ -1400,11 +1437,12 @@ def main():
     except Exception:
         pass
     LIB = library_dir(CFG)
+    threading.Thread(target=ensure_yt_tools, daemon=True).start()
     if WINDOWLESS:
         def upd_ytdlp():
             uv = shutil.which("uv") or os.path.join(os.path.expanduser("~"), ".local", "bin", "uv.exe" if os.name == "nt" else "uv")
             py = os.path.join(os.path.dirname(sys.executable), "python.exe" if os.name == "nt" else "python")
-            try: subprocess.run([uv, "pip", "install", "--python", py, "-q", "-U", "yt-dlp"], timeout=120)
+            try: subprocess.run([uv, "pip", "install", "--python", py, "-q", "-U", "yt-dlp[default]"], timeout=120)
             except Exception as e: log("Aggiornamento yt-dlp non riuscito:", e)
         threading.Thread(target=upd_ytdlp, daemon=True).start()
     threading.Thread(target=worker, daemon=True).start()

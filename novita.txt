@@ -1,3 +1,6 @@
+Versione 2026.12.26.1
+- YouTube: installa da solo il componente che ora serve per scaricare e riprova se il primo tentativo non va
+
 Versione 2026.12.25.8
 - Schermo iPhone: il logo è dentro la pagina e c'è sempre
 
