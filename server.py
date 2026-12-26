@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.26.5"
+VERSION = "2026.12.26.6"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -440,11 +440,14 @@ def phone_file(sid, semi=0, tempo=1):
     # già pronto e niente di cambiato: si riusa
     mt = lambda p: int(os.path.getmtime(p)) if os.path.exists(p) else 0
     sig = "2|%s|%s|%s|%s|%d|%d|%d" % (inf.get("title"), inf.get("artist"), semi, tempo, mt(os.path.join(sd, "vocals.mp3")), mt(os.path.join(d, "lyrics.json")), mt(os.path.join(d, "analysis.json")))
+    old_parts = None
     if os.path.exists(dst) and not dataless(dst):
         try:
             with open(dst, "rb") as f:
                 f.seek(8); n = struct.unpack("<I", f.read(4))[0]
-                if json.loads(f.read(n)).get("sig") == sig: return dst
+                h = json.loads(f.read(n))
+                if h.get("sig") == sig: return dst
+                if h["sig"].rsplit("|", 3)[1] == sig.rsplit("|", 3)[1]: old_parts = [f.read(k) for k in h["parti"]]
         except Exception: pass
     need = src + [os.path.join(d, n) for n in ("lyrics.json", "analysis.json")]
     for i in range(60):                       # su Mac: aspetta che iCloud porti i file (max 5 minuti)
@@ -456,17 +459,18 @@ def phone_file(sid, semi=0, tempo=1):
         raise RuntimeError("tracce ancora su iCloud")
     tmp = tempfile.mkdtemp(prefix="peslab-iphone-")
     try:
-        phone_fetch(need, tmp)
+        phone_fetch(need[len(src):] if old_parts else need, tmp)
         src = [os.path.join(tmp, n) for n in names]
         an = read_json(os.path.join(tmp, "analysis.json")) or {}
         v, b = os.path.join(tmp, "v.mp3"), os.path.join(tmp, "b.mp3")
         run = lambda *a: subprocess.run([ffmpeg(), "-y", "-loglevel", "error", *a], check=True, timeout=300, stdin=subprocess.DEVNULL)
-        run("-i", os.path.join(tmp, "vocals.mp3"), "-af", "volume=0.9", "-ac", "1", "-ar", "44100", "-b:a", "56k", v)
-        rest = [p for p in src if not p.endswith("vocals.mp3")]
-        ins = [x for p in rest for x in ("-i", p)]
-        run(*ins, "-filter_complex", "".join("[%d:a]" % i for i in range(len(rest))) + "amix=inputs=%d:duration=longest:normalize=0,volume=0.9[m]" % len(rest),
-            "-map", "[m]", "-ac", "2", "-ar", "44100", "-b:a", "96k", b)
-        parts = [open(p, "rb").read() for p in (v, b)]
+        if not old_parts:
+            run("-i", os.path.join(tmp, "vocals.mp3"), "-af", "volume=0.9", "-ac", "1", "-ar", "44100", "-b:a", "56k", v)
+            rest = [p for p in src if not p.endswith("vocals.mp3")]
+            ins = [x for p in rest for x in ("-i", p)]
+            run(*ins, "-filter_complex", "".join("[%d:a]" % i for i in range(len(rest))) + "amix=inputs=%d:duration=longest:normalize=0,volume=0.9[m]" % len(rest),
+                "-map", "[m]", "-ac", "2", "-ar", "44100", "-b:a", "96k", b)
+        parts = old_parts or [open(p, "rb").read() for p in (v, b)]
         head = json.dumps({"id": sid, "sig": sig, "title": inf.get("title"), "artist": inf.get("artist"), "semi": semi, "tempo": tempo,
                            "analisi": {k: an.get(k) for k in ("bpm", "beats", "chords", "key", "dur")}, "testo": read_json(os.path.join(tmp, "lyrics.json")),
                            "parti": [len(x) for x in parts]}, ensure_ascii=False).encode("utf-8")
@@ -605,6 +609,195 @@ def job_update(sid, fase=None, progress=None, msg=None):
     if fase is not None: j["fase"] = fase
     if progress is not None: j["progress"] = round(progress, 3)
     if msg is not None: j["msg"] = msg
+
+
+def chords_child(folder, old, out):
+    """Battiti, accordi e tonalità dalle tracce separate (senza voce; la batteria serve solo per i battiti)."""
+    import numpy as np
+    SR = 22050
+    def pcm(p):
+        r = subprocess.run([ffmpeg(), "-v", "error", "-i", p, "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, check=True, timeout=300)
+        return np.frombuffer(r.stdout, np.float32)
+    def spec(x,N,hop,T):
+        w=np.hanning(N).astype(np.float32); y=np.pad(x,(N//2,N)); out=np.zeros((T,N//2+1),np.float32)
+        for a in range(0,T,512):
+            idx=np.arange(a,min(T,a+512))
+            fr=np.stack([y[i*hop:i*hop+N] if i*hop+N<=len(y) else np.zeros(N,np.float32) for i in idx])
+            out[idx]=np.abs(np.fft.rfft(fr*w,axis=1))
+        return out
+    def tuning(S,N):
+        f=np.arange(S.shape[1])*SR/N; m=S.mean(0); k=np.where((f>150)&(f<1500))[0]
+        fr=S[::4]; best=[]
+        a,b,c=fr[:,k-1],fr[:,k],fr[:,k+1]; pk=(b>a)&(b>c)&(b>np.percentile(b,95))
+        d=0.5*(a-c)/(a-2*b+c+1e-9); ff=(k+np.clip(d,-.5,.5))*SR/N; ff=ff[pk]; w=b[pk]
+        mid=69+12*np.log2(ff/440); return float(np.angle(np.sum(w*np.exp(2j*np.pi*mid)))/(2*np.pi))
+    LO,HI=28,100
+    def pitchmat(N,tune):
+        """bin -> 3 fasce per semitono"""
+        f=np.arange(1,N//2+1)*SR/N; m=69+12*np.log2(f/440)-tune
+        P=np.arange(LO,HI); W=np.zeros((N//2+1,len(P)),np.float32); W[1:]=np.exp(-.5*((m[:,None]-P)/.28)**2); W[W<.02]=0
+        return W/np.maximum(W.sum(0),1e-9)
+    def nnls_act(V,it=60):
+        """V: seg x semitoni -> attivazione note, togliendo le armoniche"""
+        K=V.shape[1]; D=np.zeros((K,K),np.float32)
+        for h in range(1,9):
+            s=12*np.log2(h); i=int(np.floor(s)); fr=s-i
+            for p in range(K):
+                if p+i<K: D[p,p+i]+=(1-fr)*.7**(h-1)
+                if p+i+1<K and fr>.02: D[p,p+i+1]+=fr*.7**(h-1)
+        A=np.maximum(V@D.T,1e-6); DD=D@D.T; VD=V@D.T
+        for _ in range(it): A*=VD/(A@DD+1e-6+.02)
+        return A
+    def chords(paths,beats,dur,verbose=0,pc=2.0,bw=.35):
+        x={k:pcm(p) for k,p in paths.items()}; n=max(map(len,x.values())); x={k:np.pad(v,(0,n-len(v))) for k,v in x.items()}
+        N,hop=8192,1024; T=n//hop+1
+        har=x['guitar']+x['piano']+x['other']; S=spec(har,N,hop,T); Sb=spec(x['bass'],N,hop,T)
+        tu=tuning(S,N); W=pitchmat(N,tu); 
+        Q=np.log1p(S@W*2); QB=(Sb@W)
+        b=np.asarray(beats); bounds=np.concatenate([[0],b[b>.05],[dur]]) if len(b) else np.arange(0,dur,.6)
+        fr=np.clip((bounds*SR/hop).round().astype(int),0,T-1); seg=[(fr[i],max(fr[i]+1,fr[i+1])) for i in range(len(fr)-1)]
+        V=np.stack([Q[a:c].mean(0) for a,c in seg]); VB=np.stack([QB[a:c].mean(0) for a,c in seg])
+        # sbiancamento
+        k=np.ones(19)/19; mu=np.stack([np.convolve(np.pad(v,9,'edge'),k,'valid') for v in V]); V=np.maximum(V-mu*.9,0)
+        A=nnls_act(V); P=np.arange(LO,HI); wt=np.exp(-.5*((P-60)/11.)**2)
+        C=np.zeros((len(seg),12)); B=np.zeros((len(seg),12)); AB=nnls_act(VB/(VB.max()+1e-9)*10); wb=np.where(P<55,1,.1)*1.
+        for i,p in enumerate(P): C[:,p%12]+=A[:,i]*wt[i]; B[:,p%12]+=AB[:,i]*wb[i]
+        e=np.array([np.sqrt((har[a*hop:c*hop]**2).mean()) if c>a else 0 for a,c in seg]); eb=np.array([np.sqrt((x['bass'][a*hop:c*hop]**2).mean()) for a,c in seg])
+        C/=np.linalg.norm(C,axis=1,keepdims=True)+1e-6; B/=B.max(1,keepdims=True)+1e-6
+        B*=np.minimum(1,eb/(np.median(eb)+1e-9)/.3)[:,None]
+        return dict(C=C,B=B,e=e,eb=eb,bounds=bounds,tu=tu)
+    def decode(d,phase,pc=2.0,bw=.35,key=1.0):
+        C,B,e,eb,bounds=d['C'],d['B'],d['e'],d['eb'],d['bounds']; n=len(C)
+        lab=[];M=[]
+        for q,iv in ((0,(0,4,7)),(1,(0,3,7))):
+            for r in range(12):
+                v=np.zeros(12); v[[(r+i)%12 for i in iv]]=1; v/=np.linalg.norm(v); lab.append((r,q)); M.append(v)
+        M=np.array(M); em=10*(C@M.T); 
+        for s,(r,q) in enumerate(lab): em[:,s]+=10*bw*(B[:,r]+.35*B[:,(r+7)%12]+.35*B[:,(r+(3 if q else 4))%12]-.0)
+        quiet=(e<np.median(e)*.04)&(eb<np.median(eb)*.05); 
+        def vit(em):
+            K=em.shape[1]; prev=em[0].copy(); bk=[]
+            for i in range(1,n):
+                j=int(prev.argmax()); ph=(i-1-phase)%4; c=pc*{0:.75,2:1.0}.get(ph,1.5); sw=prev[j]-c; stay=prev>=sw; bk.append(np.where(stay,np.arange(K),j)); prev=np.where(stay,prev,sw)+em[i]
+            p=[int(prev.argmax())]
+            for b in bk[::-1]: p.append(int(b[p[-1]]))
+            return p[::-1]
+        p=vit(em)
+        # tonalità dagli accordi trovati, poi seconda passata che favorisce gli accordi della tonalità
+        dur=np.diff(bounds); h=np.zeros(24); 
+        for i,s in enumerate(p): h[s]+=dur[i]
+        ends=[i for i in range(n) if not quiet[i]]; ends=[ends[min(2,len(ends)-1)],ends[-min(3,len(ends))]] if ends else []
+        best=max(((sum(h[(r+o)%12+12*q]*w for o,q,w in ((0,0,1.2),(2,1,1),(4,1,1),(5,0,1),(7,0,1.1),(9,1,1.1),(4,0,.5),(2,0,.4),(10,0,.4),(5,1,.3)))+.12*h.sum()*sum(p[i]==r or p[i]==(r+9)%12+12 for i in ends)/2,r) for r in range(12)))
+        R=best[1]; bon=np.full(24,-1.); 
+        for o,q,w in ((0,0,0),(2,1,0),(4,1,0),(5,0,0),(7,0,0),(9,1,0),(4,0,-.3),(2,0,-.4),(10,0,-.4),(5,1,-.5),(9,0,-.6),(11,1,-.6),(7,1,-.6)): bon[(R+o)%12+12*q]=w
+        p=vit(em+key*bon)
+        out=[]
+        for i,s in enumerate(p):
+            c=None if quiet[i] else {'r':lab[s][0],'q':lab[s][1]}
+            if out and out[-1]['c']==c: out[-1]['t1']=float(bounds[i+1])
+            else: out.append({'t0':float(bounds[i]),'t1':float(bounds[i+1]),'c':c})
+        mj,mn=h[R],h[(R+9)%12+12]; k={'r':R,'q':0} if mj>=mn else {'r':(R+9)%12,'q':1}
+        return out,k
+    def beats_of(paths):
+        """battiti dall'attacco di batteria + strumenti (stesso metodo del browser)"""
+        dr=pcm(paths['drums']); ot=[pcm(paths[k]) for k in('bass','guitar','piano','other')]; n=max(len(dr),*map(len,ot)); x=np.zeros(n,np.float32); x[:len(dr)]+=dr*1.5
+        for o in ot: x[:len(o)]+=o*.7
+        hop=256; N=1024; T=n//hop+1; S=spec(x,N,hop,T); L=np.log1p(100*S/(N/4)); fl=np.maximum(np.diff(L,axis=0,prepend=L[:1]),0); f=np.arange(S.shape[1])*SR/N
+        raw=(fl*np.where(f<160,6,1)).sum(1); raw=np.convolve(raw,np.array([1,2,3,2,1])/9,'same'); fps=SR/hop; w=int(.37*fps)
+        o=np.maximum(raw-np.convolve(raw,np.ones(2*w+1)/(2*w+1),'same'),0); o/=np.sqrt((o**2).mean())+1e-9
+        m=int(2.6*fps); F=np.fft.rfft(o,2*len(o)); ac=np.fft.irfft(np.abs(F)**2)[:2*m+2]
+        lags=np.arange(int(60*fps/200),int(60*fps/50)+1); sc=np.array([np.exp(-.5*(np.log2(60*fps/l/95)/.6)**2)*(ac[l]+.5*ac[2*l]+.25*ac[round(l/2)]) for l in lags]); i=int(sc.argmax()); tau=float(lags[i])
+        if 0<i<len(lags)-1:
+            a,b,c=sc[i-1:i+2]; tau+=.5*(a-c)/(a-2*b+c)
+        lo,hi=int(round(tau/2)),int(round(2*tau)); gaps=np.arange(hi,lo-1,-1); pen=100*np.log(gaps/tau)**2; score=o.astype(np.float64).copy(); back=np.full(T,-1)
+        for t in range(lo,T):
+            g=gaps if t>=hi else gaps[gaps<=t]; v=score[t-g]-(pen if t>=hi else pen[gaps<=t]); j=int(v.argmax())
+            if v[j]>0: score[t]+=v[j]; back[t]=t-g[j]
+        z=max(0,T-int(tau)-2); t=z+int(score[z:].argmax()); b=[]
+        while t>=0: b.append(t); t=back[t]
+        b=np.array(b[::-1]); en=np.array([np.sqrt((x[max(0,(i-8)*hop):(i+8)*hop]**2).mean()) for i in b]); ok=np.where(en>np.median(en)*.1)[0]; b=b[ok[0]:ok[-1]+1]
+        bt=b*hop/SR; return bt, float(60/np.median(np.diff(bt))), n/SR
+    def phase_of(ch,beats):
+        c=[0]*4
+        for k in ch[1:]:
+            i=int(np.abs(beats-k['t0']).argmin())
+            if abs(beats[i]-k['t0'])<.05: c[i%4]+=1
+        return int(np.argmax(c))
+
+    p = {k: os.path.join(folder, k + ".mp3") for k in ("drums", "bass", "guitar", "piano", "other")}
+    prev = read_json(old) or {}
+    if prev.get("beats") and prev.get("bpm") and prev.get("dur"):
+        bt, bpm, dur, ph = np.array(prev["beats"]), prev["bpm"], prev["dur"], int(prev.get("phase") or 0)   # i battiti già in uso non cambiano
+    else:
+        bt, bpm, dur = beats_of(p); ph = 0
+    f = chords({k: v for k, v in p.items() if k != "drums"}, bt, dur)
+    for _ in range(3):
+        ch, key = decode(f, ph); n = phase_of(ch, bt)
+        if n == ph: break
+        ph = n
+    write_json(out, {"bpm": float(bpm), "beats": [round(float(x), 4) for x in bt], "phase": ph, "chords": ch, "key": key, "dur": float(dur), "v": 2})
+
+
+def do_chords(sid, wait=60):
+    d = song_dir(sid); tmp = tempfile.mkdtemp(prefix="peslab-accordi-")
+    try:
+        need = [os.path.join(d, "stems", k + ".mp3") for k in ("drums", "bass", "guitar", "piano", "other")]
+        if not all(os.path.exists(p) for p in need): raise RuntimeError("tracce non complete")
+        err = []
+        def go():
+            try:
+                for p in need + [os.path.join(d, "analysis.json")]:
+                    if os.path.exists(p): shutil.copyfile(p, os.path.join(tmp, os.path.basename(p)))
+            except Exception as e: err.append(e)
+        t = threading.Thread(target=go, daemon=True); t.start(); t.join(wait)
+        if t.is_alive() or err: raise RuntimeError("tracce in arrivo da iCloud")
+        out = os.path.join(tmp, "nuovo.json")
+        kw = {"creationflags": 0x4000} if os.name == "nt" else {"preexec_fn": lambda: os.nice(10)}   # priorità bassa: non disturba l'ascolto
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), "--accordi", tmp, os.path.join(tmp, "analysis.json"), out],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=600, **kw)
+        if r.returncode or not os.path.exists(out): raise RuntimeError(r.stdout.decode("utf-8", "replace")[-200:])
+        res = read_json(out); cur = read_json(os.path.join(d, "analysis.json")) or {}
+        if cur.get("v", 1) < 2 and os.path.isdir(d): write_json(os.path.join(d, "analysis.json"), res)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+CHORDS = {"restano": 0, "ora": ""}
+
+
+def chords_worker():
+    """Calcola gli accordi appena le tracce sono pronte; il PC Windows rifà col metodo nuovo anche quelli vecchi."""
+    me, done, retry = socket.gethostname(), set(), {}
+    time.sleep(20)
+    while True:
+        try:
+            todo = []
+            for s in list_songs():
+                sid = s["id"]
+                if s.get("pending") or sid in done or s.get("status") != "pronto" or len(s.get("stems") or []) < 6 or retry.get(sid, 0) > time.time(): continue
+                mine, recent = s.get("host") == me, time.time() - (s.get("separated") or 0) < 600
+                if os.name != "nt" and not mine: continue
+                if not mine and recent: continue
+                if any(dataless(os.path.join(song_dir(sid), "stems", k + ".mp3")) for k in ("bass", "other")): continue
+                ap = os.path.join(song_dir(sid), "analysis.json")
+                if dataless(ap): ask_download(ap); continue
+                if (read_json(ap) or {}).get("v", 1) >= 2: done.add(sid); continue
+                todo.append(s)
+            pl = next((x for x in (read_json(os.path.join(LIB, "scalette.json")) or {}).get("scalette", []) if (x.get("nome") or "").strip().lower() == "pes band"), {})
+            first = {b.get("id") for b in pl.get("brani", [])}
+            todo.sort(key=lambda s: (s["id"] not in first, s.get("host") != me))
+            CHORDS["restano"] = len(todo)
+            for s in todo[:15]:
+                CHORDS["ora"] = s.get("title") or ""
+                try:
+                    do_chords(s["id"]); done.add(s["id"]); log("Accordi:", s.get("title"))
+                except Exception as e:
+                    retry[s["id"]] = time.time() + 1800; log("Accordi non calcolati:", s.get("title"), e)
+                CHORDS["restano"] -= 1
+            CHORDS["ora"] = ""
+            if not todo: time.sleep(45)
+        except Exception as e:
+            log("Accordi:", e); time.sleep(60)
 
 
 def worker():
@@ -1162,6 +1355,8 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, f.read(), "image/png")
             if p == ["api", "live"]:
                 return self.send(200, dict(LIVE, ora=time.time()))
+            if p == ["api", "accordi"]:
+                return self.send(200, CHORDS)
             if p == ["api", "iphone"]:
                 return self.send(200, PHONE)
             if p == ["api", "stato"]:
@@ -1322,7 +1517,10 @@ class H(BaseHTTPRequestHandler):
             if len(p) == 4 and p[:2] == ["api", "brano"] and p[3] in files:
                 d = song_dir(p[2])
                 if not os.path.isdir(d): return self.send(404, {"errore": "brano non trovato"})
-                write_json(os.path.join(d, files[p[3]]), json.loads(self.body()))
+                new, ap = json.loads(self.body()), os.path.join(d, files[p[3]])
+                if p[3] == "analisi" and new.get("v", 1) < 2 and (read_json(ap) or {}).get("v", 1) >= 2:
+                    return self.send(200, {"ok": True})      # non sostituire gli accordi buoni con quelli del browser
+                write_json(ap, new)
                 return self.send(200, {"ok": True})
             if len(p) == 3 and p[:2] == ["api", "brano"]:
                 data = json.loads(self.body())
@@ -1582,6 +1780,8 @@ def main():
     global LIB
     if len(sys.argv) == 6 and sys.argv[1] == "--trascrivi":
         transcribe_child(*sys.argv[2:6]); return
+    if len(sys.argv) == 5 and sys.argv[1] == "--accordi":
+        chords_child(*sys.argv[2:5]); return
     ap = argparse.ArgumentParser()
     ap.add_argument("--setup", action="store_true", help="scarica i modelli e termina")
     ap.add_argument("--no-browser", action="store_true")
@@ -1608,6 +1808,7 @@ def main():
     threading.Thread(target=worker, daemon=True).start()
     threading.Thread(target=yt_worker, daemon=True).start()
     threading.Thread(target=phone_worker, daemon=True).start()
+    threading.Thread(target=chords_worker, daemon=True).start()
 
     def watcher():
         n = 0
