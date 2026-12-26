@@ -1,3 +1,6 @@
+Versione 2026.12.26.4
+- 📱 Per iPhone: tutta la scaletta in un file solo, da caricare con un tocco
+
 Versione 2026.12.26.3
 - 📱 Per iPhone: prepara i brani di una scaletta (o quelli selezionati) per il lettore PesLab sull'iPhone
 

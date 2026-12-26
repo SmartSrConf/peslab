@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.26.3"
+VERSION = "2026.12.26.4"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -398,6 +398,7 @@ def list_songs():
 
 
 PHONE_DIR = "Per iPhone"
+PHONE_ONE = "Brani singoli"
 PHONE = {"tot": 0, "fatti": 0, "ora": "", "errori": []}
 PHQ = queue.Queue()
 
@@ -407,10 +408,23 @@ def phone_file(sid, semi=0, tempo=1):
     import struct
     d = song_dir(sid); inf = get_info(sid) or {}
     sd = os.path.join(d, "stems")
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', " ", " - ".join(x for x in (inf.get("title"), inf.get("artist")) if x))
+    name = (re.sub(r"\s+", " ", name).strip(" .")[:90] or "brano") + " " + sid[-6:]
+    out = os.path.join(LIB, PHONE_DIR, PHONE_ONE); os.makedirs(out, exist_ok=True)
+    dst = os.path.join(out, name + ".peslab")
     names = [f for f in (inf.get("stems") or []) if f.endswith(".mp3")]
     if "vocals.mp3" not in names or len(names) < 2:
         raise RuntimeError("tracce non ancora separate")
     src = [os.path.join(sd, n) for n in names]
+    # già pronto e niente di cambiato: si riusa
+    mt = lambda p: int(os.path.getmtime(p)) if os.path.exists(p) else 0
+    sig = "2|%s|%s|%s|%s|%d|%d|%d" % (inf.get("title"), inf.get("artist"), semi, tempo, mt(os.path.join(sd, "vocals.mp3")), mt(os.path.join(d, "lyrics.json")), mt(os.path.join(d, "analysis.json")))
+    if os.path.exists(dst) and not dataless(dst):
+        try:
+            with open(dst, "rb") as f:
+                f.seek(8); n = struct.unpack("<I", f.read(4))[0]
+                if json.loads(f.read(n)).get("sig") == sig: return dst
+        except Exception: pass
     need = src + [os.path.join(d, n) for n in ("lyrics.json", "analysis.json")]
     for i in range(60):                       # su Mac: aspetta che iCloud porti i file (max 5 minuti)
         miss = [p for p in need if dataless(p)]
@@ -424,33 +438,69 @@ def phone_file(sid, semi=0, tempo=1):
     try:
         v, b = os.path.join(tmp, "v.mp3"), os.path.join(tmp, "b.mp3")
         run = lambda *a: subprocess.run([ffmpeg(), "-y", "-loglevel", "error", *a], check=True)
-        run("-i", os.path.join(sd, "vocals.mp3"), "-af", "volume=0.9", "-ac", "1", "-ar", "44100", "-b:a", "64k", v)
+        run("-i", os.path.join(sd, "vocals.mp3"), "-af", "volume=0.9", "-ac", "1", "-ar", "44100", "-b:a", "56k", v)
         rest = [p for p in src if not p.endswith("vocals.mp3")]
         ins = [x for p in rest for x in ("-i", p)]
         run(*ins, "-filter_complex", "".join("[%d:a]" % i for i in range(len(rest))) + "amix=inputs=%d:duration=longest:normalize=0,volume=0.9[m]" % len(rest),
-            "-map", "[m]", "-ac", "2", "-ar", "44100", "-b:a", "128k", b)
+            "-map", "[m]", "-ac", "2", "-ar", "44100", "-b:a", "96k", b)
         parts = [open(p, "rb").read() for p in (v, b)]
-        head = json.dumps({"id": sid, "title": inf.get("title"), "artist": inf.get("artist"), "semi": semi, "tempo": tempo,
+        head = json.dumps({"id": sid, "sig": sig, "title": inf.get("title"), "artist": inf.get("artist"), "semi": semi, "tempo": tempo,
                            "analisi": {k: an.get(k) for k in ("bpm", "beats", "chords", "key", "dur")}, "testo": read_json(os.path.join(d, "lyrics.json")),
                            "parti": [len(x) for x in parts]}, ensure_ascii=False).encode("utf-8")
-        name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', " ", " - ".join(x for x in (inf.get("title"), inf.get("artist")) if x))
-        name = re.sub(r"\s+", " ", name).strip(" .")[:110] or sid
-        out = os.path.join(LIB, PHONE_DIR); os.makedirs(out, exist_ok=True)
         t = os.path.join(tmp, "x")
         with open(t, "wb") as f:
             f.write(b"PESLAB1\n" + struct.pack("<I", len(head)) + head)
             for x in parts: f.write(x)
-        shutil.copyfile(t, os.path.join(out, name + ".peslab"))
+        shutil.copyfile(t, dst)
         log("Pronto per iPhone:", name, "%.1f MB" % (os.path.getsize(t) / 1e6))
+        return dst
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def phone_list(nome, files):
+    """Tutta la scaletta in un file solo: sull'iPhone basta sceglierne uno."""
+    import struct
+    songs = []
+    for p in files:
+        with open(p, "rb") as f:
+            f.seek(8); n = struct.unpack("<I", f.read(4))[0]; h = json.loads(f.read(n))
+        songs.append({"id": h["id"], "sig": h["sig"], "title": h["title"], "artist": h["artist"], "len": os.path.getsize(p)})
+    head = json.dumps({"nome": nome, "brani": songs}, ensure_ascii=False).encode("utf-8")
+    root = os.path.join(LIB, PHONE_DIR)
+    fd, t = tempfile.mkstemp(prefix="peslab-"); os.close(fd)
+    try:
+        with open(t, "wb") as f:
+            f.write(b"PESLABS\n" + struct.pack("<I", len(head)) + head)
+            for p in files:
+                with open(p, "rb") as g: shutil.copyfileobj(g, f, 1 << 20)
+        for n in os.listdir(root):              # brani singoli lasciati qui dalla prima versione
+            q = os.path.join(root, n)
+            if n.endswith(".peslab") and os.path.isfile(q) and not dataless(q):
+                with open(q, "rb") as g: old = g.read(8) == b"PESLAB1\n"
+                if old: os.remove(q)
+        name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', " ", nome).strip(" .") or "Scaletta"
+        shutil.copyfile(t, os.path.join(root, "Scaletta " + name + ".peslab"))
+        log("Scaletta pronta per iPhone:", nome, len(files), "brani, %.0f MB" % (os.path.getsize(t) / 1e6))
+    finally:
+        os.remove(t)
+
+
 def phone_worker():
+    done = {}
     while True:
         b = PHQ.get()
+        if b.get("lista"):
+            PHONE["ora"] = "scaletta " + b["lista"]
+            try:
+                files = [done[i] for i in b["ids"] if i in done]
+                if files: phone_list(b["lista"], files)
+            except Exception as e:
+                log("Per iPhone, scaletta:", e); PHONE["errori"].append("scaletta: " + str(e)[:80])
+            done = {}; PHONE["fatti"] += 1; PHONE["ora"] = ""
+            continue
         PHONE["ora"] = (get_info(b["id"]) or {}).get("title") or b["id"]
-        try: phone_file(b["id"], b.get("semi") or 0, b.get("tempo") or 1)
+        try: done[b["id"]] = phone_file(b["id"], b.get("semi") or 0, b.get("tempo") or 1)
         except Exception as e:
             log("Per iPhone:", PHONE["ora"], e)
             PHONE["errori"].append(PHONE["ora"] + ": " + str(e)[:80])
@@ -1193,10 +1243,13 @@ class H(BaseHTTPRequestHandler):
                 restart_later()
                 return
             if p == ["api", "iphone"]:
-                ls = [b for b in (json.loads(self.body() or b"{}").get("brani") or []) if b.get("id") and get_info(b["id"])]
+                rq = json.loads(self.body() or b"{}")
+                ls = [b for b in (rq.get("brani") or []) if b.get("id") and get_info(b["id"])]
                 if PHONE["fatti"] >= PHONE["tot"]: PHONE.update(tot=0, fatti=0, errori=[])
                 PHONE["tot"] += len(ls)
                 for b in ls: PHQ.put(b)
+                if rq.get("lista") and ls:
+                    PHONE["tot"] += 1; PHQ.put({"lista": rq["lista"], "ids": [b["id"] for b in ls]})
                 return self.send(200, {"ok": True, "brani": len(ls)})
             if p == ["api", "youtube"]:
                 url = (json.loads(self.body() or b"{}").get("url") or "").strip()

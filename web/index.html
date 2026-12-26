@@ -2294,17 +2294,17 @@ function checkIssues() {
     return { n, id: x.id, t: x.title, p, a };
   }).filter(r => r.p.length);
 }
-async function toPhone(brani) {
-  let r; try { r = await (await fetch('api/iphone', { method: 'POST', body: JSON.stringify({ brani }) })).json(); } catch (e) { status('PesLab non risponde.', null); return; }
+async function toPhone(brani, lista) {
+  let r; try { r = await (await fetch('api/iphone', { method: 'POST', body: JSON.stringify({ brani, lista }) })).json(); } catch (e) { status('PesLab non risponde.', null); return; }
   if (!r.brani) { status('Nessun brano da preparare.', null); return; }
   const go = async () => {
     let s; try { s = await (await fetch('api/iphone')).json(); } catch (e) { return; }
     if (s.fatti < s.tot) { status('Per iPhone: ' + (s.fatti + 1) + ' di ' + s.tot + ' · ' + s.ora, s.fatti / s.tot); setTimeout(go, 1500); return; }
-    status((s.tot - s.errori.length) + ' brani pronti in iCloud, cartella «Per iPhone».' + (s.errori.length ? ' Non riusciti: ' + s.errori.join(' · ') : ''), null);
+    status((lista ? 'Scaletta «' + lista + '» pronta: ' + Math.max(0, s.tot - 1 - s.errori.length) + ' brani, in iCloud → PesLab → Per iPhone.' : (s.tot - s.errori.length) + ' brani pronti in iCloud → PesLab → Per iPhone → Brani singoli.') + (s.errori.length ? ' Non ancora pronti: ' + s.errori.length + ' (' + s.errori.slice(0, 3).map(e => e.split(': ')[0]).join(' · ') + (s.errori.length > 3 ? '…' : '') + ').' : ''), null);
   };
   go();
 }
-$('#lvPhone').onclick = () => { const pl = pls.scalette.find(x => x.id === curList); if (pl) toPhone(pl.brani.map(b => ({ id: b.id, semi: b.semi || 0, tempo: b.tempo || 1 }))); };
+$('#lvPhone').onclick = () => { const pl = pls.scalette.find(x => x.id === curList); if (pl) toPhone(pl.brani.map(b => ({ id: b.id, semi: b.semi || 0, tempo: b.tempo || 1 })), pl.nome); };
 $('#selPhone').onclick = () => {
   const pl = pls.scalette.find(x => x.id === curList);
   toPhone(selIds().map(id => { const b = pl && pl.brani.find(y => y.id === id); return { id, semi: b && b.semi || 0, tempo: b && b.tempo || 1 }; }));
