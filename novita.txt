@@ -1,3 +1,6 @@
+Versione 2026.12.26.7
+- Separazione su Internet: se il servizio chiede di aspettare, riprova invece di passare al computer
+
 Versione 2026.12.26.6
 - Accordi molto più precisi: calcolati dalle tracce separate, senza la voce
 - Gli accordi si calcolano da soli per tutti i brani, senza doverli aprire

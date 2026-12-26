@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.26.6"
+VERSION = "2026.12.26.7"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -1037,11 +1037,16 @@ def _rep(tok, method, url, data=None, ctype="application/json", timeout=120):
         data = json.dumps(data).encode()
     req = urllib.request.Request(url if url.startswith("http") else REPLICATE + url, data=data, method=method,
                                  headers={"Authorization": "Bearer " + tok, "Content-Type": ctype, "User-Agent": "PesLab"})
-    try:
-        with net_open(req, timeout=timeout) as r:
-            return json.loads(r.read() or b"{}")
-    except urllib.error.HTTPError as e:
-        raise RuntimeError("Replicate %s: %s" % (e.code, e.read()[:300].decode("utf-8", "replace")))
+    for giro in range(6):
+        try:
+            with net_open(req, timeout=timeout) as r:
+                return json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            if e.code == 429 and giro < 5:      # troppe richieste ravvicinate: aspetta e riprova, non passare subito al computer
+                try: wait = float(e.headers.get("Retry-After") or 0)
+                except ValueError: wait = 0
+                time.sleep(min(60, max(wait, 12))); continue
+            raise RuntimeError("Replicate %s: %s" % (e.code, e.read()[:300].decode("utf-8", "replace")))
 
 
 def cloud_separate(sid, orig, tmp, tok, model):
