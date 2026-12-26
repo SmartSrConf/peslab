@@ -41,6 +41,7 @@ h2{font-size:14px;color:var(--mute);font-weight:600;margin:18px 0 6px}
 #kd div{display:grid;justify-items:center;gap:6px;opacity:.6}#kd div:nth-child(3){opacity:.45}#kd div:nth-child(4){opacity:.35}#kd .cur{opacity:1}
 #kd span{font-weight:800;line-height:1;font-size:22px;white-space:nowrap}#kd .cur span{font-size:36px}
 #kd .l5{font-size:16px}#kd .l7{font-size:13px}#kd .cur .l5{font-size:27px}#kd .cur .l7{font-size:21px}
+.mn{width:46px;height:auto;display:block}#kd .cur .mn{width:66px}
 .dots{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;max-width:47px}.dots em{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--mute)}
 #kd .cur .dots{gap:6px;max-width:66px}#kd .cur .dots em{width:12px;height:12px}.cur .dots em:last-child{border-color:var(--acc)}.cur .dots em.on{background:var(--acc);border-color:var(--acc)}
 .cur.soon .dots em:last-child{background:var(--acc);box-shadow:0 0 0 4px rgba(255,90,54,.35)}
@@ -51,7 +52,7 @@ h2{font-size:14px;color:var(--mute);font-weight:600;margin:18px 0 6px}
 .ct button:not(#play){padding:0;min-width:0}
 .op{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}.op>button{grid-column:span 2;padding:0 6px}.op>.st{grid-column:span 3}.st{display:flex;align-items:center;justify-content:space-between;background:var(--pan);border:1px solid var(--line);border-radius:12px;min-width:0}.st button{border:0;background:none;min-width:46px;padding:0;font-size:21px}.st span{font-weight:700;font-size:16px;text-align:center;line-height:1.15;min-width:0}.st small{display:block;font-weight:500;font-size:12px;color:var(--mute)}
 #wait{color:var(--mute);text-align:center;font-size:17px}
-@media(orientation:landscape) and (max-height:500px){#pl header{padding-bottom:4px}#lyr{gap:4px;padding:2px 0}#lyr .p,#lyr .ln:nth-child(n+4){display:none}.ln.c{font-size:28px}#kd{min-height:0;padding:4px 0}#kd .cur span{font-size:26px}.ct{grid-column:1;margin:0}#play{width:48px;height:48px}.op{grid-template-columns:1fr 1fr 1fr 1.2fr 1.2fr;gap:8px}.op>button,.op>.st{grid-column:auto}.op>*{min-height:42px}.low{display:grid;grid-template-columns:300px 1fr;gap:12px;align-items:center}.sk{grid-column:1/-1}.st button{min-width:34px}.st small{display:none}}
+@media(orientation:landscape) and (max-height:500px){#pl header{padding-bottom:4px}#lyr{gap:4px;padding:2px 0}#lyr .p,#lyr .ln:nth-child(n+4){display:none}.ln.c{font-size:28px}#kd{min-height:0;padding:4px 0}#kd .cur span{font-size:26px}#kd div{grid-template-columns:auto auto;align-items:center;column-gap:10px}#kd .mn{grid-row:span 2;width:38px}#kd .cur .mn{width:46px}.ct{grid-column:1;margin:0}#play{width:48px;height:48px}.op{grid-template-columns:1fr 1fr 1fr 1.2fr 1.2fr;gap:8px}.op>button,.op>.st{grid-column:auto}.op>*{min-height:42px}.low{display:grid;grid-template-columns:300px 1fr;gap:12px;align-items:center}.sk{grid-column:1/-1}.st button{min-width:34px}.st small{display:none}}
 </style>
 </head>
 <body>
@@ -72,7 +73,7 @@ h2{font-size:14px;color:var(--mute);font-weight:600;margin:18px 0 6px}
   <div class="sk"><span id="t0">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Posizione nel brano"><span id="t1">0:00</span></div>
   <div class="ct"><button id="prev" aria-label="Brano precedente">⏮︎</button><button id="bk" aria-label="Indietro 10 secondi">−10 s</button><button id="play" aria-label="Play"><svg width="26" height="26" viewBox="0 0 22 22"><path id="ic" d="M6 3l13 8-13 8z" fill="currentColor"/></svg></button><button id="rew" aria-label="Riparti dall’inizio">Inizio</button><button id="next" aria-label="Brano successivo">⏭︎</button></div>
   <div class="op">
-    <button id="bV" class="on" aria-pressed="true">🎤 Voce</button><button id="bA" aria-pressed="false">🎸 Testo</button><button id="bE" aria-pressed="false">Facili</button>
+    <button id="bV" class="on" aria-pressed="true">🎤 Voce</button><button id="bA" aria-pressed="false">🎸 Testo</button><button id="bE" aria-pressed="false" aria-label="Accordi completi con il manico della chitarra">Completi</button>
     <div class="st"><button id="kM" aria-label="Mezzo tono giù">♭</button><span id="kN"></span><button id="kP" aria-label="Mezzo tono su">♯</button></div>
     <div class="st"><button id="sM" aria-label="Più lento">−</button><span id="sN"></span><button id="sP" aria-label="Più veloce">+</button></div>
   </div></div>
@@ -85,7 +86,38 @@ const mmss = t => { t = Math.max(0, t | 0); return (t / 60 | 0) + ':' + String(t
 let ctx, node, song = null, buf = null, lines = [], semi = 0, tempo = 1, voce = true, playing = false, pos = 0, at = 0, shown = 0, lineKey = '', kdKey = '', drag = false, now = [], tok = 0, lock = null, msgT;
 const say = (t, stay) => { clearTimeout(msgT); $('#msg').textContent = t || ''; $('#msg').hidden = !t; if (t && !stay) msgT = setTimeout(() => $('#msg').hidden = true, 5000); };
 const SUF = c => c.e === '7' ? (c.q ? 'm7' : '7') : c.e === 'm7b5' ? 'm7♭5' : c.e ? c.e : c.q ? 'm' : '';
-let easy = false; try { easy = localStorage.getItem('facili') === '1'; } catch (e) {}
+const OPEN = { '0:0': [-1,3,2,0,1,0], '2:0': [-1,-1,0,2,3,2], '4:0': [0,2,2,1,0,0], '7:0': [3,2,0,0,0,3], '9:0': [-1,0,2,2,2,0], '9:1': [-1,0,2,2,1,0], '4:1': [0,2,2,0,0,0], '2:1': [-1,-1,0,2,3,1] };
+function shape(r, q) {
+  r = ((r % 12) + 12) % 12; const o = OPEN[r + ':' + q]; if (o) return o;
+  const fE = (r - 4 + 12) % 12 || 12, fA = (r - 9 + 12) % 12 || 12;
+  if (fE <= fA) return q ? [fE, fE + 2, fE + 2, fE, fE, fE] : [fE, fE + 2, fE + 2, fE + 1, fE, fE];
+  return q ? [-1, fA, fA + 2, fA + 2, fA + 1, fA] : [-1, fA, fA + 2, fA + 2, fA + 2, fA];
+}
+const SH7 = { '0:7': [-1,3,2,3,1,0], '2:7': [-1,-1,0,2,1,2], '7:7': [3,2,0,0,0,1], '11:7': [-1,2,1,2,0,2], '0:maj7': [-1,3,2,0,0,0], '2:maj7': [-1,-1,0,2,2,2], '5:maj7': [-1,-1,3,2,1,0], '7:maj7': [3,2,0,0,0,2], '2:m7': [-1,-1,0,2,1,1], '2:sus4': [-1,-1,0,2,3,3], '2:sus2': [-1,-1,0,2,3,0] };
+function shapeX(r, q, e) {
+  r = ((r % 12) + 12) % 12; const k = e === '7' && q ? 'm7' : e, o = SH7[r + ':' + k]; if (o) return o;
+  const E = { '7': [0,2,0,1,0,0], m7: [0,2,0,0,0,0], maj7: [0,-1,1,1,0,-1], sus4: [0,2,2,2,0,0] }[k], A = { '7': [-1,0,2,0,2,0], m7: [-1,0,2,0,1,0], maj7: [-1,0,2,1,2,0], sus4: [-1,0,2,2,3,0], sus2: [-1,0,2,2,0,0], dim: [-1,0,1,2,1,-1], m7b5: [-1,0,1,0,1,-1] }[k];
+  const fe = (r + 8) % 12, fa = (r + 3) % 12, [t, f] = E && (fe < fa || !A) ? [E, fe] : [A, fa];
+  return t.map(x => x < 0 ? -1 : x + f);
+}
+function diagram(c, w) {
+  if (!c) return '';
+  const s = c.e ? shapeX(c.r + SEMI(), c.q, c.e) : shape(c.r + SEMI(), c.q), fr = s.filter(x => x > 0), mx = Math.max(...fr, 1), mnF = Math.min(...fr, 99);
+  const base = mx <= 4 ? 1 : mnF, W = w, H = w * 1.15, x0 = W * .18, x1 = W * .9, y0 = H * .2, y1 = H * .92, dx = (x1 - x0) / 5, dy = (y1 - y0) / 4;
+  let g = `<svg class="mn" viewBox="0 0 ${W} ${H}" role="img" aria-label="Diagramma ${cname(c)}">`;
+  for (let i = 0; i < 6; i++) g += `<line x1="${x0 + i * dx}" y1="${y0}" x2="${x0 + i * dx}" y2="${y1}" stroke="currentColor" stroke-opacity=".55"/>`;
+  for (let j = 0; j <= 4; j++) g += `<line x1="${x0}" y1="${y0 + j * dy}" x2="${x1}" y2="${y0 + j * dy}" stroke="currentColor" stroke-opacity=".55" stroke-width="${j === 0 && base === 1 ? 3 : 1}"/>`;
+  if (base > 1) g += `<text x="${x0 - 4}" y="${y0 + dy * .7}" font-size="${W * .11}" text-anchor="end" fill="currentColor">${base}</text>`;
+  s.forEach((f, i) => {
+    const x = x0 + i * dx;
+    if (f < 0) g += `<text x="${x}" y="${y0 - 4}" font-size="${W * .1}" text-anchor="middle" fill="currentColor">×</text>`;
+    else if (f === 0) g += `<circle cx="${x}" cy="${y0 - 7}" r="${W * .035}" fill="none" stroke="currentColor"/>`;
+    else g += `<circle cx="${x}" cy="${y0 + (f - base + .5) * dy}" r="${W * .055}" fill="var(--acc)"/>`;
+  });
+  return g + '</svg>';
+}
+const SEMI = () => semi;
+let easy = true; try { easy = localStorage.getItem('facili') !== '0'; } catch (e) {}
 const nt = r => NM[(((r + semi) % 12) + 12) % 12], cname = c => !c ? '' : easy ? nt(c.r) + (c.q ? 'm' : '') : nt(c.r) + SUF(c) + (c.b != null ? '/' + nt(c.b) : '');
 
 // ---- brani tenuti sul telefono (solo se richiesto) ----
@@ -211,7 +243,7 @@ try { acc(localStorage.getItem('accT') === '1'); } catch (e) {}
 function ui() {
   $('#tt').textContent = song.title || ''; $('#ar').textContent = song.artist || ''; $('#t1').textContent = mmss(song.dur);
   const an = song.analisi || {}; $('#kN').innerHTML = (an.key ? cname(an.key) : 'Tono') + `<small>${semi > 0 ? '+' + semi : semi || 'originale'}</small>`;
-  $('#sN').innerHTML = Math.round(tempo * 100) + '%<small>velocità</small>'; $('#bV').classList.toggle('on', voce); $('#bV').setAttribute('aria-pressed', voce); $('#bE').classList.toggle('on', easy); $('#bE').setAttribute('aria-pressed', easy); lineKey = kdKey = '';
+  $('#sN').innerHTML = Math.round(tempo * 100) + '%<small>velocità</small>'; $('#bV').classList.toggle('on', voce); $('#bV').setAttribute('aria-pressed', voce); $('#bE').classList.toggle('on', !easy); $('#bE').setAttribute('aria-pressed', !easy); lineKey = kdKey = '';
 }
 
 // ---- testo e accordi ----
@@ -246,7 +278,7 @@ function tick() {
   const an = song.analisi || {}, ch = an.chords || [], beats = an.beats || [], seq = []; let i = 0; for (let j = 0; j < ch.length; j++) if (ch[j].t0 <= t) i = j;
   for (let j = i; j < ch.length && seq.length < 4; j++) if (ch[j].c) seq.push(ch[j]);
   const inK = (b, k) => b >= k.t0 - .05 && b < k.t1 - .05, kk = 'k' + seq.map(k => k.t0).join();
-  if (kk !== kdKey) { kdKey = kk; $('#kd').innerHTML = seq.map((k, j) => `<div class="${j ? '' : 'cur'}"><b class="dots">${'<em></em>'.repeat(Math.max(1, Math.min(8, beats.filter(b => inK(b, k)).length)))}</b><span class="${cname(k.c).length > 6 ? 'l7' : cname(k.c).length > 4 ? 'l5' : ''}">${esc(cname(k.c))}</span></div>`).join(''); }
+  if (kk !== kdKey) { kdKey = kk; $('#kd').innerHTML = seq.map((k, j) => `<div class="${j ? '' : 'cur'}">${easy ? '' : diagram(k.c, 100)}<b class="dots">${'<em></em>'.repeat(Math.max(1, Math.min(8, beats.filter(b => inK(b, k)).length)))}</b><span class="${cname(k.c).length > 6 ? 'l7' : cname(k.c).length > 4 ? 'l5' : ''}">${esc(cname(k.c))}</span></div>`).join(''); }
   if (seq.length) { const k = seq[0], el = $('#kd').firstElementChild, d = beats.filter(b => inK(b, k) && b <= t).length; el.querySelectorAll('em').forEach((x, j) => x.classList.toggle('on', j < d)); el.classList.toggle('soon', t >= k.t0 && k.t1 - t < 1.2); }
 }
 drawHome(); requestAnimationFrame(tick);

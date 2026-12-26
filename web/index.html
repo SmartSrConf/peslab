@@ -315,7 +315,7 @@ label.f input[type=number],select{border:1px solid var(--line);background:var(--
     </div>
 
     <div class="card">
-      <div class="hd"><h3>Accordi</h3><div class="row"><button id="bEasy" class="small" aria-pressed="false" title="Solo accordi maggiori e minori, senza settime e altre estensioni">Accordi facili</button><button id="notEn" class="on small">C D E</button><button id="notIt" class="small">Do Re Mi</button></div></div>
+      <div class="hd"><h3>Accordi</h3><div class="row"><button id="bEasy" class="small" aria-pressed="false" title="Settime, sospesi, diminuiti e basso, con il manico della chitarra. Spento: solo maggiori e minori">Accordi completi</button><button id="notEn" class="on small">C D E</button><button id="notIt" class="small">Do Re Mi</button></div></div>
       <div class="row"><label class="f" style="flex:1">Capotasto<select id="capo"></select></label><label class="f" style="flex:1">Diagrammi<select id="diagMode"><option value="g">Chitarra</option><option value="n">Nascosti</option></select></label></div>
       <div class="row" style="margin:10px 0" id="reChRow" hidden><button id="reCh" title="Ricalcola battiti e accordi dalle tracce separate e aggiorna la scaletta dell’iPhone">↻ Rifai accordi</button><span class="muted small" id="reChT"></span></div>
       <div class="muted small" id="capoNote"></div>
@@ -821,10 +821,10 @@ const $ = s => document.querySelector(s);
 const NM = { it: ['Do','Do#','Re','Mi♭','Mi','Fa','Fa#','Sol','La♭','La','Si♭','Si'], en: ['C','C#','D','E♭','E','F','F#','G','A♭','A','B♭','B'] };
 const LBL = { vocals: 'Voce', drums: 'Batteria', bass: 'Basso', guitar: 'Chitarra', piano: 'Piano', other: 'Altri strumenti' };
 const LOCAL_KEYS = ['vocals', 'drums', 'bass', 'other'];
-const st = { tempo: 1, semi: 0, cents: 0, loop: { on: false, a: 0, b: 0 }, vol: {}, mute: {}, solo: {}, click: false, countIn: false, capo: 0, not: 'en', zoom: 1, playing: false, reps: 0, tr: { on: false } };
+const st = { tempo: 1, semi: 0, cents: 0, loop: { on: false, a: 0, b: 0 }, vol: {}, mute: {}, solo: {}, click: false, countIn: false, easy: true, capo: 0, not: 'en', zoom: 1, playing: false, reps: 0, tr: { on: false } };
 let lastChordKey = '', ctx = null, node = null, eng = null, send = null, worklet = false, sr = 44100, song = null, lastPos = 0, lastT = 0, worker = null, dl = null, srv = null;
-try { const p = JSON.parse(localStorage.getItem('peslab:prefs') || '{}'); if (p.not) st.not = p.not; if (p.capo) st.capo = p.capo; st.easy = !!p.easy; } catch (e) {}
-const savePrefs = () => { try { localStorage.setItem('peslab:prefs', JSON.stringify({ not: st.not, capo: st.capo, easy: st.easy })); } catch (e) {} };
+try { const p = JSON.parse(localStorage.getItem('peslab:prefs') || '{}'); if (p.not) st.not = p.not; if (p.capo) st.capo = p.capo; st.easy = !p.pieni; } catch (e) {}
+const savePrefs = () => { try { localStorage.setItem('peslab:prefs', JSON.stringify({ not: st.not, capo: st.capo, pieni: !st.easy })); } catch (e) {} };
 
 // ---------- audio ----------
 async function initAudio() {
@@ -1093,7 +1093,7 @@ $('#capo').value = st.capo;
 $('#capo').onchange = e => { st.capo = +e.target.value; savePrefs(); renderChart(); };
 $('#diagMode').onchange = () => { lastChordKey = ''; };
 function setNot(n) { st.not = n; $('#notIt').classList.toggle('on', n === 'it'); $('#notEn').classList.toggle('on', n === 'en'); savePrefs(); if (song) { renderChips(); renderChart(); } lastChordKey = ''; }
-function setEasy(on) { st.easy = on; $('#bEasy').classList.toggle('on', on); $('#bEasy').setAttribute('aria-pressed', on); savePrefs(); if (song) { renderChips(); renderChart(); } lastChordKey = ''; karSrc = null; }
+function setEasy(on) { st.easy = on; $('#bEasy').classList.toggle('on', !on); $('#bEasy').setAttribute('aria-pressed', !on); savePrefs(); if (song) { renderChips(); renderChart(); } lastChordKey = ''; karSrc = null; }
 $('#bEasy').onclick = () => setEasy(!st.easy); setTimeout(() => setEasy(!!st.easy), 0);
 $('#notIt').onclick = () => setNot('it'); $('#notEn').onclick = () => setNot('en'); setNot(st.not);
 
@@ -1329,7 +1329,7 @@ function karTick(t) {
   const ck = seq.map(k => k.t0.toFixed(2) + k.c.r + ':' + k.c.q + (k.c.e || '')).join(',') + st.easy + st.semi + st.capo + st.not;
   if (ck !== song.kdKey) {
     song.kdKey = ck;
-    $('#kd').innerHTML = seq.map((k, j) => `<div class="${j ? 'nx nx' + j : 'cur'}"><b class="dots">${'<em></em>'.repeat(nb(k))}</b><span>${chordName(k.c)}</span></div>`).join('');
+    $('#kd').innerHTML = seq.map((k, j) => `<div class="${j ? 'nx nx' + j : 'cur'}">${st.easy ? '' : diagram(k.c, j ? 50 : 66)}<b class="dots">${'<em></em>'.repeat(nb(k))}</b><span>${chordName(k.c)}</span></div>`).join('');
   }
   if (cc && cc.c && seq.length) {
     const ds = $('#kd').firstElementChild?.querySelectorAll('.dots em') || [];

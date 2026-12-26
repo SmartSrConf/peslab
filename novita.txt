@@ -1,3 +1,6 @@
+Versione 2026.12.26.10
+- Di norma accordi semplici (maggiori e minori); con «Accordi completi» compaiono settime e manico della chitarra
+
 Versione 2026.12.26.9
 - Accordi completi: settime, maj7, sus, diminuiti e basso (es. D/F#)
 - Pulsante «Accordi facili»: solo maggiori e minori
