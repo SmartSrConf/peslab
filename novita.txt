@@ -1,3 +1,6 @@
+Versione 2026.12.27.3
+- Pulsante «Non in Pes Band»: mostra i brani fuori dalla scaletta e li aggiunge
+
 Versione 2026.12.27.2
 - Elenco: la data «Aggiunto» si vede anche sugli schermi dei portatili
 

@@ -132,12 +132,12 @@ body.fs #mainCol{max-width:none;padding:2vh 4vw}body.fs .ln.c{font-size:clamp(34
   <div id="mainCol">
     <section id="listView" hidden>
       <div class="lvh"><div><div class="muted small" id="lvKind">Archivio</div><div class="row" style="flex-wrap:nowrap"><h2 id="lvTitle">Tutti i brani</h2><button id="lvRenBtn" hidden title="Rinomina scaletta" aria-label="Rinomina scaletta">✎ Rinomina</button></div><div class="muted small" id="lvCount"></div></div><span class="sp"></span>
-        <div class="row" id="lvTools"><button id="lvDup" title="Trova brani doppi">Cerca doppioni</button><button id="lvNorm" title="Pulisce titoli e autori">Normalizza nomi</button><button id="lvByArtist" title="Mette ogni brano nella scaletta del suo autore">Scalette per autore</button><button id="lvAdd">+ Aggiungi brani</button><input id="lvYt" type="url" placeholder="Link YouTube" aria-label="Link YouTube"><button id="lvYtGo">Scarica</button></div>
+        <div class="row" id="lvTools"><button id="lvPes" title="Mostra i brani che non sono nella scaletta Pes Band">Non in Pes Band</button><button id="lvDup" title="Trova brani doppi">Cerca doppioni</button><button id="lvNorm" title="Pulisce titoli e autori">Normalizza nomi</button><button id="lvByArtist" title="Mette ogni brano nella scaletta del suo autore">Scalette per autore</button><button id="lvAdd">+ Aggiungi brani</button><input id="lvYt" type="url" placeholder="Link YouTube" aria-label="Link YouTube"><button id="lvYtGo">Scarica</button></div>
         <div class="row" id="lvPlTools" hidden><button id="lvCheck" class="on" title="Controlla che tutti i brani della scaletta siano pronti">✓ Pronta per la serata?</button><button id="lvOff" hidden title="Scarica da iCloud su questo Mac tutti i brani della scaletta, per usarli senza Internet">📥 Tieni offline</button><button id="lvPhone" title="Prepara i brani della scaletta per il lettore PesLab sull’iPhone">📱 Per iPhone</button><button id="lvClean" hidden>Togli i brani eliminati</button><button id="lvDel">Elimina scaletta</button></div>
       </div>
       <input id="lvSearch" type="search" placeholder="Cerca" aria-label="Cerca" style="border:1px solid var(--line);background:var(--panel);border-radius:10px;min-height:42px;padding:0 12px;font-size:16px">
       <div id="plAddBox" hidden style="position:relative"><input id="plFind" type="search" placeholder="Cerca un brano dell’archivio da aggiungere a questa scaletta" aria-label="Cerca brani da aggiungere" style="width:100%;border:1px solid var(--acc);background:var(--panel);border-radius:10px;min-height:46px;padding:0 12px;font-size:16px"><div id="plFindRes" class="tb" style="margin-top:4px"></div></div>
-      <div id="selBar" hidden><b id="selN"></b><span style="flex:1"></span><button id="selAdd">Aggiungi a scaletta…</button><button id="selPhone" title="Prepara i brani selezionati per il lettore PesLab sull’iPhone">📱 Per iPhone</button><button id="selRetry" title="Rifà il lavoro sui brani andati in errore">↻ Riprova</button><button id="selYt" title="Rilegge da YouTube il titolo vero del brano">Titolo da YouTube</button><button id="selNorm">Normalizza nomi</button><button id="selSetArt">Imposta autore…</button><button id="selArt">Scalette per autore</button><button id="selRem" hidden>Togli dalla scaletta</button><button id="selDel">Elimina dall’archivio</button><button id="selClr">Annulla selezione</button></div>
+      <div id="selBar" hidden><b id="selN"></b><span style="flex:1"></span><button id="selPes" class="on" hidden>+ Aggiungi a Pes Band</button><button id="selAdd">Aggiungi a scaletta…</button><button id="selPhone" title="Prepara i brani selezionati per il lettore PesLab sull’iPhone">📱 Per iPhone</button><button id="selRetry" title="Rifà il lavoro sui brani andati in errore">↻ Riprova</button><button id="selYt" title="Rilegge da YouTube il titolo vero del brano">Titolo da YouTube</button><button id="selNorm">Normalizza nomi</button><button id="selSetArt">Imposta autore…</button><button id="selArt">Scalette per autore</button><button id="selRem" hidden>Togli dalla scaletta</button><button id="selDel">Elimina dall’archivio</button><button id="selClr">Annulla selezione</button></div>
       <div class="tb" id="lvTable"></div>
     </section>
     <section id="playerView">
@@ -1847,11 +1847,14 @@ function plItems() {
 }
 const srcLbl = x => x.source === 'youtube' ? '▶ YouTube' : x.source === 'file' ? '📁 Cartella' : '–';
 const isWorking = x => !!x.job || x.pending || ['in coda', 'scarico', 'separo', 'errore'].includes(x.status);
-const VIEWS = { '@dl': ['Archivio', '⏳ In download', 'Brani che il computer sta scaricando, separando o trascrivendo (e quelli andati in errore).'], '@new': ['Archivio', '📥 Da sistemare', 'Brani pronti che non sono ancora in nessuna scaletta: normalizzali e spostali.'] };
+const VIEWS = { '@dl': ['Archivio', '⏳ In download', 'Brani che il computer sta scaricando, separando o trascrivendo (e quelli andati in errore).'], '@new': ['Archivio', '📥 Da sistemare', 'Brani pronti che non sono ancora in nessuna scaletta: normalizzali e spostali.'], '@pes': ['Archivio', 'Non in Pes Band', 'Seleziona quelli che vuoi e premi «+ Aggiungi a Pes Band».'] };
+const pesPl = () => pls.scalette.find(p => (p.nome || '').trim().toLowerCase() === 'pes band');
+function notInPes() { const p = pesPl(), s = new Set(p ? p.brani.map(b => b.id) : []); return p ? lib.filter(x => !s.has(x.id)) : []; }
 function viewRows() {
   const inPlAll = new Set(pls.scalette.flatMap(p => p.brani.map(b => b.id)));
   if (curList === '@dl') return lib.filter(isWorking);
   if (curList === '@new') return lib.filter(x => x.status === 'pronto' && !x.job && !inPlAll.has(x.id));
+  if (curList === '@pes') return notInPes();
   return lib;
 }
 function renderSide() {
@@ -1930,6 +1933,7 @@ function renderList() {
   $('#lvKind').textContent = pl ? 'Scaletta' : 'Archivio'; $('#lvTitle').textContent = pl ? pl.nome : vw ? vw[1] : 'Tutti i brani';
   const miss = pl ? pl.brani.filter(b => !lib.find(y => y.id === b.id)).length : 0;
   $('#lvClean').hidden = !miss; $('#lvClean').textContent = 'Togli i brani eliminati (' + miss + ')';
+  $('#lvPes').hidden = !pesPl(); $('#lvPes').classList.toggle('on', curList === '@pes'); $('#lvPes').textContent = curList === '@pes' ? '← Tutti i brani' : 'Non in Pes Band (' + notInPes().length + ')';
   $('#lvTools').hidden = !!pl; $('#lvPlTools').hidden = !pl; $('#lvRenBtn').hidden = !pl; $('#plAddBox').hidden = !pl; $('#lvSearch').hidden = !!pl;
   const rows = pl ? pl.brani.map((b, i) => ({ i, b, x: lib.find(y => y.id === b.id) })) : viewRows().map(x => ({ i: lib.indexOf(x), x }));
   $('#lvCount').textContent = rows.length + ' brani' + (vw ? ' · ' + vw[2] : '');
@@ -1954,7 +1958,7 @@ function renderList() {
     const sk = pl ? 'i' + i : (x && x.id);
     return `<div class="tr${song && x && song.sid === x.id ? ' cur' : ''}" data-r="${i}"><input type="checkbox" data-sel="${esc(sk)}" aria-label="Seleziona"${sel.has(sk) ? ' checked' : ''}><span class="n">${i + 1}</span><b>${esc(x ? x.title : '(brano eliminato)')}</b><span class="ar m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x && x.artist || '–')}</span><span class="sc m" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc((x && inPl.get(x.id) || []).join(', '))}">${x && inPl.get(x.id) ? esc(inPl.get(x.id).join(', ')) : '<span style="color:var(--acc)">nessuna</span>'}</span><span class="fo m">${x ? srcLbl(x) : ''}</span><span class="stt2 m ${c}">${t}</span><span class="m">${bpm}</span><span class="m">${key}${semi ? ' <small>(' + (semi > 0 ? '+' : '') + semi + ')</small>' : ''}</span><span class="m">${dur}</span><span class="m cr" title="${x && x.created ? new Date(x.created * 1000).toLocaleString('it-IT') : ''}">${x && x.created ? fmtAdd(x.created) : '–'}</span><span class="act">${act}</span></div>`;
   }).join('');
-  if (!rows.length) h += `<div class="muted" style="padding:16px">${pl ? 'Scaletta vuota: apri «Tutti i brani» e usa «+ Scaletta».' : curList === '@dl' ? 'Nessun brano in lavorazione.' : curList === '@new' ? 'Tutto sistemato: ogni brano pronto è in almeno una scaletta.' : 'Archivio vuoto: aggiungi i vostri MP3 o un link YouTube.'}</div>`;
+  if (!rows.length) h += `<div class="muted" style="padding:16px">${pl ? 'Scaletta vuota: apri «Tutti i brani» e usa «+ Scaletta».' : curList === '@dl' ? 'Nessun brano in lavorazione.' : curList === '@pes' ? 'Tutti i brani dell’archivio sono in «Pes Band».' : curList === '@new' ? 'Tutto sistemato: ogni brano pronto è in almeno una scaletta.' : 'Archivio vuoto: aggiungi i vostri MP3 o un link YouTube.'}</div>`;
   $('#lvTable').innerHTML = h;
   applyCols();
   renderSel(!!pl);
@@ -1978,7 +1982,7 @@ $('#lvTable').addEventListener('pointerdown', e => {
 $('#lvTable').addEventListener('dblclick', e => { if (e.target.closest('.rz')) { cols = null; try { localStorage.removeItem('peslab:cols2'); } catch (er) {} applyCols(); } });
 function renderSel(inPl) {
   $('#selBar').hidden = !sel.size; $('#selN').textContent = sel.size + (sel.size === 1 ? ' brano selezionato' : ' brani selezionati');
-  $('#selRem').hidden = !inPl; $('#selDel').hidden = inPl; $('#selArt').hidden = inPl;
+  $('#selRem').hidden = !inPl; $('#selDel').hidden = inPl; $('#selArt').hidden = inPl; $('#selPes').hidden = curList !== '@pes';
   if (!sel.size) { selDelArm = false; $('#selDel').textContent = 'Elimina dall’archivio'; }
 }
 function selIds() {
@@ -2166,6 +2170,12 @@ function findDups() {
   });
 }
 $('#lvDup').onclick = findDups;
+$('#lvPes').onclick = () => { sel.clear(); $('#lvSearch').value = ''; curList = curList === '@pes' ? '' : '@pes'; showList(); };
+$('#selPes').onclick = () => {
+  const p = pesPl(), ids = selIds(); if (!p || !ids.length) return; const have = new Set(p.brani.map(b => b.id)); let n = 0;
+  for (const id of ids) if (!have.has(id)) { p.brani.push({ id, semi: 0, tempo: 1 }); n++; }
+  savePls(); sel.clear(); status((n === 1 ? '1 brano aggiunto' : n + ' brani aggiunti') + ' a «' + p.nome + '».', null); renderList(); renderSide();
+};
 $('#selNorm').onclick = () => normalize(selIds());
 $('#selSetArt').onclick = () => {
   const ids = [...new Set(selIds())].filter(id => { const x = lib.find(y => y.id === id); return x && !x.pending; }); if (!ids.length) return;
