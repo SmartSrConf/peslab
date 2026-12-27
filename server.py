@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.26.10"
+VERSION = "2026.12.27.1"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -382,10 +382,11 @@ def list_songs():
         if not inf.get("original") and name not in JOBS:
             inf = repair_info(name, d, inf) or inf
         sd = os.path.join(d, "stems")
-        if os.path.isdir(sd) and name not in JOBS and (not inf.get("stems") or inf.get("status") != "pronto"):
+        if os.path.isdir(sd) and name not in JOBS and (len(inf.get("stems") or []) < 6 or inf.get("status") != "pronto"):
             st_ = sorted([f for f in os.listdir(sd) if f.endswith(".mp3")], key=lambda x: STEM_ORDER.index(x[:-4]) if x[:-4] in STEM_ORDER else 99)
-            if len(st_) >= 4:
-                inf = set_info(name, stems=st_, status="pronto")
+            if len(st_) >= 4 and (inf.get("status") != "pronto" or len(st_) > len(inf.get("stems") or [])):
+                try: inf = set_info(name, stems=st_, status="pronto", error=None)      # anche se prima iCloud ne aveva portate solo alcune
+                except RuntimeError: pass
         j = JOBS.get(name)
         if j:
             inf = dict(inf, job=j)
@@ -1763,6 +1764,8 @@ def resume_pending():
         elif s.get("status") == "errore" and s.get("url") and not s.get("original") and not s.get("yt_riprovato"):
             set_info(s["id"], status="in coda", error=None, yt_riprovato=True)
             enqueue("youtube", s["id"], url=s["url"])
+        elif s.get("status") == "pronto" and s.get("stems") and not s.get("lyrics") and not s.get("testo_errore") and time.time() - (s.get("separated") or 0) < 14 * 86400:
+            if CFG.get("trascrivi_testi_automaticamente"): enqueue("testi", s["id"])      # trascrizione interrotta da un riavvio
         elif s.get("status") in ("in coda", "scarico") and s.get("url"):
             if (s.get("title") or "").startswith("Da YouTube"):
                 threading.Thread(target=fetch_yt_title, args=(s["id"], s["url"]), daemon=True).start()
