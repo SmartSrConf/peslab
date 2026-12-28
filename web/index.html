@@ -137,7 +137,7 @@ body.fs #mainCol{max-width:none;padding:2vh 4vw}body.fs .ln.c{font-size:clamp(34
       </div>
       <input id="lvSearch" type="search" placeholder="Cerca" aria-label="Cerca" style="border:1px solid var(--line);background:var(--panel);border-radius:10px;min-height:42px;padding:0 12px;font-size:16px">
       <div id="plAddBox" hidden style="position:relative"><input id="plFind" type="search" placeholder="Cerca un brano dell’archivio da aggiungere a questa scaletta" aria-label="Cerca brani da aggiungere" style="width:100%;border:1px solid var(--acc);background:var(--panel);border-radius:10px;min-height:46px;padding:0 12px;font-size:16px"><div id="plFindRes" class="tb" style="margin-top:4px"></div></div>
-      <div id="selBar" hidden><b id="selN"></b><span style="flex:1"></span><button id="selPes" class="on" hidden>+ Aggiungi a Pes Band</button><button id="selAdd">Aggiungi a scaletta…</button><button id="selPhone" title="Prepara i brani selezionati per il lettore PesLab sull’iPhone">📱 Per iPhone</button><button id="selRetry" title="Rifà il lavoro sui brani andati in errore">↻ Riprova</button><button id="selYt" title="Rilegge da YouTube il titolo vero del brano">Titolo da YouTube</button><button id="selNorm">Normalizza nomi</button><button id="selSetArt">Imposta autore…</button><button id="selArt">Scalette per autore</button><button id="selRem" hidden>Togli dalla scaletta</button><button id="selDel">Elimina dall’archivio</button><button id="selClr">Annulla selezione</button></div>
+      <div id="selBar" hidden><b id="selN"></b><span style="flex:1"></span><button id="selPes" class="on" hidden>+ Aggiungi a Pes Band</button><button id="selAdd">Aggiungi a scaletta…</button><button id="selOff" hidden title="Scarica da iCloud su questo Mac i brani selezionati, per usarli senza Internet">📥 Tieni offline</button><button id="selPhone" title="Prepara i brani selezionati per il lettore PesLab sull’iPhone">📱 Per iPhone</button><button id="selRetry" title="Rifà il lavoro sui brani andati in errore">↻ Riprova</button><button id="selYt" title="Rilegge da YouTube il titolo vero del brano">Titolo da YouTube</button><button id="selNorm">Normalizza nomi</button><button id="selSetArt">Imposta autore…</button><button id="selArt">Scalette per autore</button><button id="selRem" hidden>Togli dalla scaletta</button><button id="selDel">Elimina dall’archivio</button><button id="selClr">Annulla selezione</button></div>
       <div class="tb" id="lvTable"></div>
     </section>
     <section id="playerView">
@@ -1991,7 +1991,7 @@ function selIds() {
 }
 let addMenu = null;
 function modal(title, html, onClick) {
-  $('#mdT').textContent = title; $('#mdBody').innerHTML = html; $('#modal').hidden = false;
+  $('#mdCancel').textContent = 'Annulla'; $('#mdT').textContent = title; $('#mdBody').innerHTML = html; $('#modal').hidden = false;
   $('#mdBody').onclick = e => onClick(e); const f = $('#mdBody').querySelector('input,button'); if (f) f.focus();
 }
 const closeModal = () => { $('#modal').hidden = true; };
@@ -2347,12 +2347,29 @@ $('#selPhone').onclick = () => {
   const pl = pls.scalette.find(x => x.id === curList);
   toPhone(selIds().map(id => { const b = pl && pl.brani.find(y => y.id === id); return { id, semi: b && b.semi || 0, tempo: b && b.tempo || 1 }; }));
 };
-$('#lvOff').onclick = async () => {
-  const pl = pls.scalette.find(x => x.id === curList); if (!pl) return;
-  try { await fetch('api/offline', { method: 'POST', body: JSON.stringify({ ids: pl.brani.map(b => b.id) }) }); } catch (e) {}
-  status('Scarico da iCloud i ' + pl.brani.length + ' brani di «' + pl.nome + '»: tienilo acceso e connesso finché le nuvolette nel Finder spariscono.', null);
-};
-setInterval(() => { const b = $('#lvOff'); if (b) b.hidden = !(srv && srv.mac); }, 1000);
+let offRun = 0;
+async function keepOffline(ids, nome) {
+  ids = [...new Set(ids)].filter(Boolean); if (!ids.length) return;
+  const me = ++offRun, gb = n => n >= 1e9 ? (n / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB', ask = async scarica => (await fetch('api/offline', { method: 'POST', body: JSON.stringify({ ids, scarica }) })).json();
+  const where = '<p class="muted">I brani restano dove sono: <b>iCloud Drive → PesLab</b>. Non si crea nessuna copia né una cartella nuova: iCloud li scarica sul disco di questo Mac, e PesLab li apre anche senza Internet.</p>';
+  modal('Tieni offline', '<p>Controllo quali brani sono già su questo Mac…</p>', () => {}); $('#mdCancel').textContent = 'Chiudi';
+  const open = () => !$('#modal').hidden && $('#mdT').textContent === 'Tieni offline';
+  try {
+    let s = await ask(true), first = s.byte, last = s.byte, still = 0;
+    if (s.spazio) { $('#mdBody').innerHTML = `<p><b>Non c’è abbastanza spazio su questo Mac.</b></p><p>Servono ${gb(s.byte)} e sono liberi ${gb(s.libero)}: PesLab lascia sempre almeno 3 GB. Seleziona meno brani oppure libera spazio.</p>`; return; }
+    while (me === offRun) {
+      const done = !s.mancano.length, pc = first ? Math.round((1 - s.byte / first) * 100) : 100;
+      if (open()) $('#mdBody').innerHTML = done ? `<p style="font-size:17px">✅ ${s.tot === 1 ? 'Il brano è' : 'Tutti i <b>' + s.tot + '</b> brani sono'} su questo Mac: funziona${s.tot === 1 ? '' : 'no'} anche senza Internet.</p>${where}`
+        : `<p style="font-size:17px"><b>${s.pronti}</b> brani su <b>${s.tot}</b> già su questo Mac</p><progress max="100" value="${pc}" style="width:100%;height:14px;accent-color:var(--acc)"></progress><p>Mancano ${gb(s.byte)}. ${still > 40 ? '<b>Il download sembra fermo:</b> controlla Internet e che iCloud Drive sia attivo.' : 'Lascia il Mac acceso e collegato: puoi chiudere questo riquadro, il download continua.'}</p>${where}`;
+      status(done ? 'Offline: ' + s.tot + ' brani su questo Mac.' : 'Tieni offline: ' + s.pronti + ' di ' + s.tot + ' · mancano ' + gb(s.byte), done ? null : pc / 100);
+      if (done) return;
+      await new Promise(z => setTimeout(z, 3000)); s = await ask(false); still = s.byte < last ? 0 : still + 1; last = s.byte;
+    }
+  } catch (e) { if (open()) $('#mdBody').innerHTML = '<p>PesLab non risponde. Riprova.</p>'; }
+}
+$('#lvOff').onclick = () => { const pl = pls.scalette.find(x => x.id === curList); if (pl) keepOffline(sel.size ? selIds() : pl.brani.map(b => b.id)); };
+$('#selOff').onclick = () => keepOffline(selIds());
+setInterval(() => { const m = !(srv && srv.mac); $('#lvOff').hidden = $('#selOff').hidden = m; $('#lvOff').textContent = sel.size && curList && !VIEWS[curList] ? '📥 Tieni offline (' + sel.size + ')' : '📥 Tieni offline'; }, 500);
 $('#lvCheck').onclick = () => {
   const pl = pls.scalette.find(x => x.id === curList); if (!pl) return;
   const iss = checkIssues(), tot = pl.brani.length;

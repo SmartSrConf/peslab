@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.28.1"
+VERSION = "2026.12.28.2"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -144,6 +144,36 @@ def ask_download(path):
         subprocess.Popen(["brctl", "download", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except Exception:
         pass
+
+
+def offline_state(ids):
+    """Quanti brani sono davvero sul disco di questo computer e quanto manca da scaricare."""
+    import plistlib
+    out, miss, left = [], [], 0
+    for i in ids:
+        d = os.path.join(LIB, os.path.basename(str(i)))
+        if not i or not os.path.isdir(d): continue
+        need = 0
+        for root, _, files in os.walk(d):
+            for n in files:
+                p = os.path.join(root, n)
+                try:
+                    if n.startswith(".") and n.endswith(".icloud"):       # segnaposto dei macOS fino a Ventura
+                        try:
+                            with open(p, "rb") as f: need += int(plistlib.load(f).get("NSURLFileSizeKey") or 1)
+                        except Exception: need += 1
+                    elif dataless(p): need += max(1, os.path.getsize(p))
+                except OSError: pass
+        (miss if need else out).append(os.path.basename(d)); left += need
+    return {"tot": len(out) + len(miss), "pronti": len(out), "mancano": miss, "byte": left, "libero": shutil.disk_usage(LIB).free}
+
+
+def offline_get(ids):
+    for i in ids:
+        d = os.path.join(LIB, os.path.basename(str(i)))
+        if os.path.isdir(d):
+            try: subprocess.run(["brctl", "download", d], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+            except Exception as e: log("Download da iCloud:", i, e)
 
 
 def read_json(path, default=None):
@@ -1535,11 +1565,13 @@ class H(BaseHTTPRequestHandler):
                     pass
                 return self.send(200, {"ok": True})
             if p == ["api", "offline"]:
-                ids = json.loads(self.body() or b"{}").get("ids") or []
-                for i in ids:
-                    d = os.path.join(LIB, os.path.basename(str(i)))
-                    if os.path.isdir(d): ask_download(d)
-                return self.send(200, {"ok": True, "n": len(ids)})
+                rq = json.loads(self.body() or b"{}"); ids = rq.get("ids") or []
+                st = offline_state(ids)
+                if rq.get("scarica") and st["mancano"] and sys.platform == "darwin":
+                    if st["byte"] + 3e9 > st["libero"]:
+                        return self.send(200, dict(st, spazio=True))      # lascia almeno 3 GB liberi sul Mac
+                    threading.Thread(target=offline_get, args=(st["mancano"],), daemon=True).start()
+                return self.send(200, st)
             if p == ["api", "chiudi"]:
                 self.send(200, {"ok": True}); log("PesLab chiuso dalla pagina.")
                 threading.Timer(0.8, lambda: os._exit(0)).start(); return
