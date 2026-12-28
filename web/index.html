@@ -54,7 +54,9 @@ body{padding-bottom:128px}
 #side .si{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;border:0;background:none;border-radius:10px;min-height:44px;padding:4px 10px;width:100%}
 #side .si:hover{background:var(--panel)}#side .si.on{background:var(--panel);box-shadow:inset 3px 0 0 var(--acc)}
 #side .si b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#side .si small{color:var(--mute)}
-#side .si .st{font-size:12px;color:var(--mute);white-space:nowrap}
+#side .si .st{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#songItems{display:grid;gap:4px;min-width:0}.sideTop{position:sticky;top:-14px;margin-top:-14px;padding:14px 0 6px;background:var(--side);z-index:2;display:grid;gap:4px}
+#songSearch{border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:40px;padding:0 10px;font-size:15px;margin:0 4px;min-width:0}
 #side .new{display:flex;gap:6px;margin-top:6px}#svcBtn{margin-top:auto;border-top:1px solid var(--line)!important;border-radius:0!important}#side .new input{flex:1;border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:40px;padding:0 10px;font-size:16px}
 #mainCol{min-width:0}
 #listView{padding:20px clamp(14px,3vw,32px);display:grid;gap:16px;align-content:start}
@@ -1857,16 +1859,25 @@ function viewRows() {
   if (curList === '@pes') return notInPes();
   return lib;
 }
+let songQ = '';
+const plain = t => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’‘`]/g, "'");
+function songItems() {
+  const ws = plain(songQ).split(/\s+/).filter(Boolean);
+  return queue().map((id, i) => {
+    const x = lib.find(y => y.id === id), hay = plain(x ? (x.title || '') + ' ' + (x.artist || '') : ''); if (!ws.every(w => hay.includes(w))) return '';
+    const [t, c] = stLabel(x), show = x && (x.job || x.status !== 'pronto' || c === 'err');      // lo stato si vede solo se c'è qualcosa da segnalare
+    return `<button class="si${i === qIdx && song && song.sid === id ? ' on' : ''}" data-q="${i}"><span style="display:grid;min-width:0"><b title="${esc(x ? x.title : '')}">${esc(x ? x.title : '(eliminato)')}</b><small>${esc(x && x.artist || '')}</small>${show ? `<span class="st ${c}">${t}</span>` : ''}</span></button>`;
+  }).join('') || '<div class="muted small" style="padding:8px 10px">Nessun brano trovato.</div>';
+}
 function renderSide() {
-  const el = $('#side');
+  const el = $('#side'), foc = document.activeElement, keep = foc && el.contains(foc) && foc.id === 'songSearch' ? [foc.selectionStart, foc.selectionEnd] : null;
   if (!srv) { el.innerHTML = '<div class="sh">PesLab</div><div class="muted small" style="padding:0 8px">Apri un brano dal pulsante in alto o trascinalo qui. Con PesLab installato sul computer trovi qui archivio e scalette.</div>'; return; }
   const inPlayer = !$('#playerView').hidden;
   let h = '';
   if (inPlayer) {
     const ids = queue(), pl = curList && pls.scalette.find(x => x.id === curList);
-    h += `<button class="si" id="sideBack"><b>← ${esc(pl ? pl.nome : 'Tutti i brani')}</b><small>${ids.length} brani</small></button>`;
-    h += `<span style="display:none"></span>`;
-    h += ids.map((id, i) => { const x = lib.find(y => y.id === id); const [t, c] = stLabel(x); return `<button class="si${i === qIdx && song && song.sid === id ? ' on' : ''}" data-q="${i}"><span style="display:grid;min-width:0"><b>${esc(x ? x.title : '(eliminato)')}</b><small>${esc(x && x.artist || '')}</small></span><span class="st ${c}">${t}</span></button>`; }).join('');
+    h += `<div class="sideTop"><button class="si" id="sideBack"><b>← ${esc(pl ? pl.nome : 'Tutti i brani')}</b><small>${ids.length} brani</small></button>`
+      + `<input id="songSearch" type="search" placeholder="Cerca un brano" aria-label="Cerca un brano in questo elenco" autocomplete="off" value="${esc(songQ)}"></div><div id="songItems">${songItems()}</div>`;
   } else {
     const inPlAll = new Set(pls.scalette.flatMap(p => p.brani.map(b => b.id)));
     const nDl = lib.filter(isWorking).length, nNew = lib.filter(x => x.status === 'pronto' && !x.job && !inPlAll.has(x.id)).length;
@@ -1881,11 +1892,12 @@ function renderSide() {
   }
   if (inPlayer) h += `<span style="flex:1"></span><button class="si" id="svcBtn"><b>⚙ Service</b><small>${esc(srv.versione || '')}${svcNew ? ' · <span style="color:var(--acc)">aggiornamento!</span>' : ''}</small></button>`;
   el.innerHTML = h;
+  if (keep && $('#songSearch')) { $('#songSearch').focus(); try { $('#songSearch').setSelectionRange(...keep); } catch (e) {} }
 }
 $('#side').addEventListener('click', e => {
   const l = e.target.closest('[data-l]'); if (l) { sel.clear(); $('#lvSearch').value = ''; curList = l.dataset.l; curPl = curList || curPl; showList(); return; }
   const q = e.target.closest('[data-q]'); if (q) { openQ(+q.dataset.q); return; }
-  if (e.target.closest('#sideBack')) { showList(); return; }
+  if (e.target.closest('#sideBack')) { songQ = ''; showList(); return; }
   if (e.target.closest('#plMerge')) { mergePls(); return; }
   if (e.target.closest('#sideNewGo')) { const n = $('#sideNew').value.trim() || 'Scaletta ' + (pls.scalette.length + 1); const pl = { id: 's' + Date.now().toString(36), nome: n, brani: [] }; pls.scalette.push(pl); savePls(); curList = pl.id; curPl = pl.id; showList(); }
 });
@@ -1921,7 +1933,12 @@ async function svcOpen() {
 }
 $('#side').addEventListener('click', e => { if (e.target.closest('#svcBtn')) svcOpen(); });
 $('#side').addEventListener('dblclick', e => { const l = e.target.closest('[data-l]'); if (l && l.dataset.l) { curList = l.dataset.l; showList(); renamePlaylist(); } });
-$('#side').addEventListener('input', e => { if (e.target.id === 'plSearch') { plQ = e.target.value; $('#plItems').innerHTML = plItems(); } });
+$('#side').addEventListener('input', e => { if (e.target.id === 'plSearch') { plQ = e.target.value; $('#plItems').innerHTML = plItems(); } if (e.target.id === 'songSearch') { songQ = e.target.value; $('#songItems').innerHTML = songItems(); } });
+$('#side').addEventListener('keydown', e => {
+  if (e.target.id !== 'songSearch') return;
+  if (e.key === 'Enter') { const b = $('#songItems [data-q]'); if (b) { e.target.blur(); openQ(+b.dataset.q); } }
+  if (e.key === 'Escape') { e.stopPropagation(); songQ = e.target.value = ''; $('#songItems').innerHTML = songItems(); e.target.blur(); }
+});
 $('#side').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'sideNew') { e.preventDefault(); $('#sideNewGo').click(); } });
 function fmtAdd(ts) {
   const d = new Date(ts * 1000), now = new Date(), dd = Math.floor((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
