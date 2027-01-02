@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2027.01.02.2"
+VERSION = "2027.01.02.3"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -1020,8 +1020,10 @@ def esound_song(url):
     m = re.search(r"/track/([A-Za-z0-9_=-]+)", urlparse(url).path)
     if not m: return None
     code = m.group(1).rstrip("=")
-    try: num = base64.urlsafe_b64decode(code + "=" * (-len(code) % 4)).decode("ascii").split(",")[0]
+    try: num, _, kind = base64.urlsafe_b64decode(code + "=" * (-len(code) % 4)).decode("ascii").rpartition(",")
     except ValueError: return None
+    if kind == "1":      # brano preso direttamente da YouTube: il codice e' gia' quello del video
+        return (num, "") if re.fullmatch(r"[A-Za-z0-9_-]{11}", num) else None
     if not num.isdigit(): return None
     req = urllib.request.Request("https://listen.esound.app/proxy/api/v1/songs/" + num, headers={
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36", "Accept": "application/json", "Referer": url})

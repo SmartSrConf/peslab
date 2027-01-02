@@ -1,3 +1,6 @@
+Versione 2027.01.02.3
+- Link di eSound: riconosciuti tutti i tipi di link dei singoli brani
+
 Versione 2027.01.02.2
 - Link di eSound: PesLab scarica lo stesso audio che senti in eSound
 - La casella del link accetta anche i link di eSound
