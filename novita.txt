@@ -1,3 +1,7 @@
+Versione 2027.01.02.2
+- Link di eSound: PesLab scarica lo stesso audio che senti in eSound
+- La casella del link accetta anche i link di eSound
+
 Versione 2027.01.02.1
 - Link dall'iPhone: accettati anche quelli di altre app musicali (PesLab cerca il brano su YouTube)
 - Nuovo tasto «Link ricevuti»: mostra cosa è arrivato, cosa c'era già e cosa non è stato riconosciuto

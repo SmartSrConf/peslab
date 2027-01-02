@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2027.01.02.1"
+VERSION = "2027.01.02.2"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -1014,10 +1014,31 @@ APP_NOISE = re.compile(r"\s*(?:[|\u2022\u00b7]|\s[-\u2013\u2014])\s*(?:spotify|a
 GENERIC = {"", "music", "musica", "song", "brano", "home", "spotify", "apple music", "emusic", "esound", "deezer", "tidal", "app store", "login", "accedi", "error", "errore", "not found"}
 
 
+def esound_song(url):
+    """Link di eSound (listen.esound.app/track/<codice>): il codice e' "numero,tipo" in base64. -> (id YouTube, "titolo autore") o None"""
+    import base64
+    m = re.search(r"/track/([A-Za-z0-9_=-]+)", urlparse(url).path)
+    if not m: return None
+    code = m.group(1).rstrip("=")
+    try: num = base64.urlsafe_b64decode(code + "=" * (-len(code) % 4)).decode("ascii").split(",")[0]
+    except ValueError: return None
+    if not num.isdigit(): return None
+    req = urllib.request.Request("https://listen.esound.app/proxy/api/v1/songs/" + num, headers={
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36", "Accept": "application/json", "Referer": url})
+    with net_open(req, timeout=20) as r:
+        d = json.loads(r.read(200000))
+    vid = d.get("trackId") or ""
+    t = ("%s %s" % (d.get("title") or "", (d.get("author") or {}).get("name") or "")).strip()
+    return (vid if re.fullmatch(r"[A-Za-z0-9_-]{11}", vid) else None), t
+
+
 def page_song(url):
     """Da un link di un'altra app musicale ricava (id YouTube, "titolo autore"): uno dei due puo' mancare."""
     import html as H, ipaddress
     host = urlparse(url).hostname or ""
+    if host == "esound.app" or host.endswith(".esound.app"):
+        got = esound_song(url)
+        if got: return got
     for i in socket.getaddrinfo(host, None):
         if not ipaddress.ip_address(i[4][0].split("%")[0]).is_global:
             raise RuntimeError("indirizzo non valido")
@@ -1066,13 +1087,18 @@ def slug_words(x):
     return re.findall(r"[a-z0-9]+", unicodedata.normalize("NFKD", x or "").encode("ascii", "ignore").decode().lower())
 
 
+def resolve_link(u):
+    """Link di un'altra app musicale -> ((url YouTube, titolo) o None, testo trovato)"""
+    vid, q = page_song(u)
+    return (("https://www.youtube.com/watch?v=" + vid, q) if vid else (find_on_youtube(q) if q else None)), q
+
+
 def take_link(u):
     try:
         if "youtu" in (urlparse(u).hostname or ""):
             sid, esiste = add_youtube(u)
             return note_link(u, "gia" if esiste else "coda", (get_info(sid) or {}).get("title") or "", sid)
-        vid, q = page_song(u)
-        found = ("https://www.youtube.com/watch?v=" + vid, q) if vid else (find_on_youtube(q) if q else None)
+        found, q = resolve_link(u)
         if not found:
             return note_link(u, "no", q)
         sid, esiste = add_youtube(found[0])
@@ -1705,6 +1731,12 @@ class H(BaseHTTPRequestHandler):
                 url = (json.loads(self.body() or b"{}").get("url") or "").strip()
                 if not re.match(r"^https?://", url):
                     return self.send(400, {"errore": "link non valido"})
+                if "youtu" not in (urlparse(url).hostname or ""):      # eSound e altre app musicali
+                    try: found, _ = resolve_link(url)
+                    except Exception as e:
+                        log("Link non riuscito:", url, e); found = None
+                    if not found: return self.send(400, {"errore": "link non riconosciuto: cerca il titolo in alto, in «Cerca un brano su YouTube»"})
+                    url = found[0]
                 sid, esiste = add_youtube(url)
                 return self.send(200, {"id": sid, "esistente": True} if esiste else {"id": sid})
             if len(p) == 4 and p[:2] == ["api", "brano"] and p[3] == "accordi":
