@@ -1,3 +1,7 @@
+Versione 2027.01.02.1
+- Link dall'iPhone: accettati anche quelli di altre app musicali (PesLab cerca il brano su YouTube)
+- Nuovo tasto «Link ricevuti»: mostra cosa è arrivato, cosa c'era già e cosa non è stato riconosciuto
+
 Versione 2026.12.28.3
 - Dentro una scaletta: campo «Cerca un brano» in alto a sinistra
 - Elenco a sinistra: tolto «pronto · testo», più spazio per i titoli

@@ -30,7 +30,7 @@ if WINDOWLESS:
                 super().__init__(*a, **k)
         subprocess.Popen = _QuietPopen
 
-VERSION = "2026.12.28.3"
+VERSION = "2027.01.02.1"
 # torch e faster-whisper portano due copie di OpenMP: su Mac Intel senza questo il programma si chiude
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 2)))
@@ -981,16 +981,131 @@ def add_youtube(url):
 
 
 INBOX = "Da scaricare.txt"
+_inbox_lock = threading.Lock()
+
+
+def links_path(host=None):
+    return os.path.join(LIB, ".computer", "link-ricevuti-%s.json" % slug(host or socket.gethostname()))
+
+
+def note_link(url, esito, titolo="", sid=None):
+    """Registro dei link arrivati dall'iPhone (uno per computer, ultimi 60): nessun link sparisce senza traccia."""
+    try:
+        rows = read_json(links_path(), []) or []
+        rows.append({"t": time.time(), "url": url, "esito": esito, "titolo": titolo, "id": sid, "host": socket.gethostname()})
+        write_json(links_path(), rows[-60:])
+    except Exception as e:
+        log("Registro link:", e)
+
+
+def links_list():
+    out = []
+    try: names = os.listdir(os.path.join(LIB, ".computer"))
+    except OSError: return out
+    for n in names:
+        if n.startswith("link-ricevuti-") and n.endswith(".json"):
+            r = read_json(os.path.join(LIB, ".computer", n), [])
+            if isinstance(r, list): out += [x for x in r if isinstance(x, dict)]
+    return sorted(out, key=lambda x: -(x.get("t") or 0))[:60]
+
+
+APP_NOISE = re.compile(r"\s*(?:[|\u2022\u00b7]|\s[-\u2013\u2014])\s*(?:spotify|apple\s*music|deezer|tidal|soundcloud|shazam|amazon\s*music|emusic|esound[\w ]*|musi|youtube(?:\s*music)?)\s*$"
+                       r"|\s+(?:su|on|in)\s+(?:apple\s*music|spotify|deezer|tidal|amazon\s*music|soundcloud|emusic|esound)\s*$", re.I)
+GENERIC = {"", "music", "musica", "song", "brano", "home", "spotify", "apple music", "emusic", "esound", "deezer", "tidal", "app store", "login", "accedi", "error", "errore", "not found"}
+
+
+def page_song(url):
+    """Da un link di un'altra app musicale ricava (id YouTube, "titolo autore"): uno dei due puo' mancare."""
+    import html as H, ipaddress
+    host = urlparse(url).hostname or ""
+    for i in socket.getaddrinfo(host, None):
+        if not ipaddress.ip_address(i[4][0].split("%")[0]).is_global:
+            raise RuntimeError("indirizzo non valido")
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; PesLab)", "Accept-Language": "it,en;q=0.8"})
+    with net_open(req, timeout=20) as r:
+        final = r.geturl()
+        txt = r.read(1500000).decode("utf-8", "replace")
+    if "youtu" in (urlparse(final).hostname or "") and yt_vid(final):
+        return yt_vid(final), ""
+    ids = set(re.findall(r"(?:youtube(?:-nocookie)?\.com/(?:watch\?v=|embed/)|youtu\.be/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])", txt))
+    meta = {}
+    for tag in re.findall(r"<meta\b[^>]*>", txt, re.I):
+        at = {k.lower(): (v1 or v2) for k, v1, v2 in re.findall(r"([\w:-]+)\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", tag)}
+        k = (at.get("property") or at.get("name") or "").lower()
+        if k and at.get("content"): meta.setdefault(k, H.unescape(at["content"]).strip())
+    m = re.search(r"<title[^>]*>(.*?)</title>", txt, re.I | re.S)
+    t = meta.get("og:title") or meta.get("twitter:title") or (H.unescape(m.group(1)).strip() if m else "")
+    t = re.sub(r"\s+", " ", t)
+    for _ in range(2): t = APP_NOISE.sub("", t).strip()
+    who = meta.get("music:musician_description") or meta.get("twitter:audio:artist_name") or ""
+    if not who and "spotify" in host: who = re.split(r"\s*\u00b7\s*", meta.get("og:description", ""))[0]
+    if who and len(who) < 60 and who.lower() not in t.lower(): t += " " + who
+    if t.lower() in GENERIC or len(re.findall(r"\w+", t)) < 2: t = ""
+    return (ids.pop() if len(ids) == 1 else None), t[:120]
+
+
+def find_on_youtube(q):
+    """Risultato di YouTube per il titolo, solo se gli assomiglia davvero. -> (url, titolo) o None"""
+    import yt_dlp
+    with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "extract_flat": True, "skip_download": True}) as y:
+        res = (y.extract_info("ytsearch8:" + q, download=False) or {}).get("entries") or []
+    # i canali "Autore - Topic" hanno l'audio ufficiale del disco: meglio di video e dal vivo
+    res.sort(key=lambda e: not re.search(r" - Topic$", e.get("channel") or e.get("uploader") or ""))
+    small = {"il", "lo", "la", "le", "gli", "di", "da", "del", "che", "un", "una", "by", "the", "song", "and", "lyrics", "brano", "feat"}
+    words = lambda x: {w for w in slug_words(x) if len(w) > 1 and w not in small}
+    want = words(q)
+    for e in res:
+        got = words("%s %s" % (e.get("title") or "", e.get("channel") or e.get("uploader") or ""))
+        if e.get("id") and (e.get("duration") or 0) < 900 and want and len(want & got) / len(want) >= 0.6:
+            return "https://www.youtube.com/watch?v=" + e["id"], e.get("title") or ""
+    return None
+
+
+def slug_words(x):
+    import unicodedata
+    return re.findall(r"[a-z0-9]+", unicodedata.normalize("NFKD", x or "").encode("ascii", "ignore").decode().lower())
+
+
+def take_link(u):
+    try:
+        if "youtu" in (urlparse(u).hostname or ""):
+            sid, esiste = add_youtube(u)
+            return note_link(u, "gia" if esiste else "coda", (get_info(sid) or {}).get("title") or "", sid)
+        vid, q = page_song(u)
+        found = ("https://www.youtube.com/watch?v=" + vid, q) if vid else (find_on_youtube(q) if q else None)
+        if not found:
+            return note_link(u, "no", q)
+        sid, esiste = add_youtube(found[0])
+        note_link(u, "gia" if esiste else "coda", found[1] or q, sid)
+    except Exception as e:
+        log("Link non riuscito:", u, e)
+        note_link(u, "no", "")
+
+
+def read_inbox(mine):
+    with _inbox_lock:
+        try:
+            with open(mine, encoding="utf-8-sig", errors="replace") as f:
+                txt = f.read()
+            urls = list(dict.fromkeys(u.rstrip(".,;)") for u in re.findall(r"https?://[^\s<>\"']+", txt)))
+            log("Da scaricare.txt:", len(urls), "link")
+            if not urls and txt.strip():
+                note_link(txt.strip()[:200], "no", "")
+            for u in urls: take_link(u)
+            os.remove(mine)
+        except Exception as e:
+            log("Da scaricare.txt:", e)
 
 
 def check_inbox():
-    """Link YouTube lasciati (anche dall'iPhone) nel file «Da scaricare.txt» dell'archivio."""
-    try:   # accetta anche nomi con spazi o maiuscole diverse (" Da scaricare.txt")
-        name = next(n for n in os.listdir(LIB) if n.strip().lower() in ("da scaricare.txt", "da scaricare"))
+    """Link lasciati (anche dall'iPhone) nel file «Da scaricare.txt» dell'archivio."""
+    try:   # accetta anche nomi con spazi, maiuscole diverse o copie (" Da scaricare.txt", "Da scaricare 2.txt")
+        name = next(n for n in os.listdir(LIB) if re.fullmatch(r"da scaricare(?: ?\(?\d+\)?)?(?:\.txt)?", n.strip().lower()))
     except StopIteration:
         return
     p = os.path.join(LIB, name)
     if dataless(p):
+        ask_download(p)
         return
     mine = os.path.join(LIB, ".computer", "inbox-%s-%d.txt" % (socket.gethostname(), int(time.time())))
     try:
@@ -998,16 +1113,7 @@ def check_inbox():
         os.rename(p, mine)          # lo prende un solo computer
     except OSError:
         return
-    try:
-        with open(mine, encoding="utf-8-sig", errors="replace") as f:
-            urls = re.findall(r"https?://[^\s<>\"']+", f.read())
-        for u in dict.fromkeys(urls):
-            if "youtu" in u:
-                sid, esiste = add_youtube(u.rstrip(".,;)"))
-                log("Da scaricare.txt:", u, "(già in archivio)" if esiste else "-> in coda")
-        os.remove(mine)
-    except Exception as e:
-        log("Da scaricare.txt:", e)
+    threading.Thread(target=read_inbox, args=(mine,), daemon=True).start()
 
 
 _yt_lock = threading.Lock()
@@ -1481,6 +1587,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, dict(CHORDS, chiesti=CHQ, errori=CHERR))
             if p == ["api", "iphone"]:
                 return self.send(200, PHONE)
+            if p == ["api", "link"]:
+                return self.send(200, links_list())
             if p == ["api", "stato"]:
                 return self.send(200, {"peslab": True, "versione": VERSION, "archivio": LIB, "porta": CFG["porta"], "indirizzi": [f"http://{i}:{CFG['porta']}" for i in lan_ips()],
                                        "dispositivo": device(), "in_coda": Q.qsize(), "mac": sys.platform == "darwin", "internet": bool((CFG.get("separazione_cloud") or "").strip()), "errore_internet": CLOUD_ERR})
